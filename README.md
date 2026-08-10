@@ -1,36 +1,124 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Japflix Voca (Web)
 
-## Getting Started
+A vocabulary service for words you pick up from Netflix subtitles: save them, generate example sentences, and quiz yourself on them.
+Words saved through the Japflix Chrome extension are managed here, and the web app also works on its own.
 
-First, run the development server:
+- Frontend: this repository (Next.js App Router)
+- Backend: a separate Spring server (`NEXT_PUBLIC_API_HOST`)
+
+## Features
+
+| Screen | Route | What it does |
+| --- | --- | --- |
+| Wordbook | `/` | Words per directory (folder), add/delete, learned toggle, server-side pagination (10 per page) |
+| Login / Sign up | `/login`, `/signup` | JWT login, shared password policy with a live checklist |
+| Create sentences | `/others/create-sentences` | Pick a word, a target language and a tone (Formal/Casual/Friendly), then save the generated sentences you want |
+| Sentence lists | `/others/view-sentences` | Sentences for one word (`?wordId=`) or every sentence you have saved |
+| Quiz | `/others/quiz` | Multiple choice (distractors drawn from the same folder) or free text, configurable question count and time limit; the last 10 results are kept in `localStorage` |
+| Shared folders | `/others/shared-folder` | Publish one of your directories, or copy another user's public directory into your own wordbook |
+| Settings | `/others/settings` | Edit profile description, change password, log out, delete account |
+| Terms / Privacy | `/terms`, `/privacy` | Policy pages for the Chrome extension review (reachable without signing in) |
+
+Also:
+
+- **Onboarding guide** — a six-step walkthrough on the first visit; reopen it any time from the menu → *How to use* (`localStorage`).
+- **Meaning language** — every folder records which language its meanings are written in, as an ISO 639-1 code. New folders preselect a guess from the browser locale, and the wordbook and shared-folder screens can filter on it.
+- **Kundoku / Ondoku columns** — shown only when the folder's study language is Japanese.
+- **Responsive** — a mobile style sheet is merged in below 768px.
+
+## Tech stack
+
+- Next.js 15 (App Router, Turbopack) · React 19 · TypeScript
+- axios, with interceptor-driven token refresh
+- Tailwind CSS v4 for globals, inline styles for components
+- lucide-react
+
+## Getting started
+
+Node.js 20 or newer is recommended.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Create `.env.local` in the project root and point it at the backend:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+NEXT_PUBLIC_API_HOST=https://voca-app-backend.foopky.com
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run dev     # dev server (http://localhost:3000)
+npm run build   # production build
+npm run start   # serve the build
+npm run lint    # ESLint
+```
 
-## Learn More
+## Project layout
 
-To learn more about Next.js, take a look at the following resources:
+```
+src/
+├── middleware.ts                 # checks/refreshes the access token before any page renders
+├── app/
+│   ├── layout.tsx                # shared layout, footer, mobile viewport
+│   ├── page.tsx                  # reads the cookies and hands the token to WordbookClient
+│   ├── WordbookClient.tsx        # the wordbook itself
+│   ├── api/
+│   │   ├── set-token/            # issues the httpOnly cookies after login
+│   │   ├── refresh/              # exchanges the refresh token and rotates the cookies
+│   │   ├── clear-token/          # logout (revokes upstream) and cookie removal
+│   │   └── get-token/            # CORS endpoint for the browser extension
+│   ├── component/                # Footer, OnboardingGuide, PasswordChecklist
+│   └── others/                   # quiz, shared-folder, settings, create/view-sentences
+├── lib/
+│   ├── api.ts                    # axios instances + 401 retry interceptor
+│   ├── auth.ts                   # cookie options, JWT exp decoding, refresh call (runtime agnostic)
+│   ├── words.ts                  # word paging helpers (page size, sort)
+│   ├── languages.ts              # meaning-language codes, normalization and filter helpers
+│   ├── password.ts               # policy shared by signup and password change
+│   └── responsive.ts             # useIsMobile, useResponsiveStyles
+└── types/contents.ts             # backend DTO types
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Authentication
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Tokens live in **httpOnly cookies** (`authToken`, `refreshToken`, `userId`); the client only ever holds the access token **in memory**.
 
-## Deploy on Vercel
+1. **Login** — the `POST /api/auth/login` response is handed to `/api/set-token`, which sets the cookies server-side.
+2. **Page navigation** — `middleware.ts` checks the access token's `exp` (with a 30-second skew). If it is stale it refreshes, and rewrites the incoming request cookies so the very same render sees the new token. Server Components can read cookies but not write them, which is why refresh happens only in the middleware.
+3. **Expiry mid-request** — the response interceptor in `src/lib/api.ts` refreshes via `/api/refresh` and retries once, but only for a 401 with `TOKEN_EXPIRED`. Concurrent 401s share a single refresh promise, since the backend rotates the refresh token on every use and parallel refreshes would invalidate each other.
+4. **Logout / account deletion** — `/api/clear-token` revokes the refresh token upstream and clears the cookies.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+`/login`, `/signup`, `/terms` and `/privacy` are public paths in the middleware.
+When the backend is unreachable (5xx or a network error) the request is let through instead of being treated as an expired session, so a transient blip does not log the user out.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Backend endpoints in use
+
+| Area | Endpoints |
+| --- | --- |
+| Auth | `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout` |
+| Users | `POST /api/users`, `GET·PUT·DELETE /api/users/{id}`, `PUT /api/users/{id}/password` |
+| Folders | `GET /folder/getfolderUser/{userId}`, `POST /folder/wordfolder?user_id=`, `DELETE /folder/{folderId}`, `GET /folder/getwords/{folderId}?page&size&sort`, `POST /folder/addwordtofolder/{language}/{wordId}/{folderId}`, `POST /folder/SharedFolderToMyWordFolder?userId=` |
+| Words | `POST /words`, `PUT /words`, `DELETE /words` (body: `{ wordId, folderId }`) |
+| Sentences | `GET /create_sentences?word&language&style`, `POST /sentence`, `GET /sentence/by-user-and-word?userId&wordId`, `GET /sentence/user/{userId}` |
+| Shared folders | `GET /sharedFolder`, `POST /sharedFolder`, `GET /sharedFolder/{userId}`, `DELETE /sharedFolder/{userId}/{sharedFolderId}` |
+
+List endpoints are expected to return the Spring `PagedModel` envelope (`content`, `page`, `totalPages`, `totalElements`, …), where `page` is 0-based — the UI numbers pages from 1.
+
+## Things to know before changing this
+
+- **Folder lists are deliberately not passed through the URL.** `WordFolder` embeds a `User` (password included), so a query string would leak it into the address bar, browser history and server logs. Each screen fetches its own folders.
+- **`PUT /api/users/{id}` is a full replace and stores `password` verbatim.** Sending a plaintext value, or omitting the field, locks the account out. The settings screen currently hands back the hash it read from `GET`; drop that field once the backend stops accepting a password on this route.
+- **The password policy lives in one place, `src/lib/password.ts`** (8+ characters, upper/lower/digit/symbol, BCrypt's 72-byte limit). The browser-side checks are a UX affordance — enforcement has to happen server-side.
+- **Styling is inline**, and a media query cannot reach an inline style. Each screen keeps a partial mobile style sheet and merges it with `useResponsiveStyles(base, mobile)`.
+- **`fetchAllWords` is for the quiz only** — it needs the whole pool to sample questions and build distractors. Anything that just displays words must page.
+- Deleting the last directory recreates `(Default)` automatically, and a directory has to be empty before it can be deleted.
+
+## Deployment
+
+Deploys as-is to Vercel or any Next.js-capable host; the only required environment variable is `NEXT_PUBLIC_API_HOST`.
+Cookies are marked `secure` in production, so HTTPS is required.
+
+---
+
+Developed by CHOI JAEMIN · ckhsa03@gmail.com
