@@ -2,6 +2,7 @@
 
 import React, { FormEvent, useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { isAxiosError } from "axios";
 import { api, useAccessToken } from "@/lib/api";
 import { useIsMobile, useResponsiveStyles } from "@/lib/responsive";
 import { WORDS_PAGE_SIZE, fetchWordsPage } from "@/lib/words";
@@ -64,6 +65,8 @@ export default function WordbookPage({
   const menuRef = useRef<HTMLDivElement | null>(null);
   // guards against creating "(Default)" twice (e.g. StrictMode double mount)
   const creatingDefaultFolderRef = useRef(false);
+  // words whose learned flag is being saved, so a double click can't race itself
+  const savingLearnedRef = useRef(new Set<number>());
   const allChecked = words.length > 0 && checkedWordIds.length === words.length;
 
   // keep header checkbox indeterminate when some items are selected
@@ -109,6 +112,17 @@ export default function WordbookPage({
   // Create Directory modal state
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [creating, setCreating] = useState(false);
+
+  // Delete Directory modal: the user has to type the name to confirm
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: number;
+    name: string;
+    wordCount: number;
+  } | null>(null);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  // state only updates on the next render, too late to stop a fast double click
+  const deletingRef = useRef(false);
   const [folderForm, setFolderForm] = useState<{
     name: string;
     language: string;
@@ -432,24 +446,41 @@ export default function WordbookPage({
     });
   };
 
-  const handleDeleteDirectory = async () => {
+  const handleDeleteDirectory = () => {
     if (!currentFolderId) {
       alert("No directory to delete.");
       return;
     }
     const folder = folders.find((f) => f.id === currentFolderId);
-    const folderName = folder?.name ?? `folder ${currentFolderId}`;
-    // must be the folder-wide count: `words` is only the page on screen
-    if (totalWordCount > 0) {
-      alert("Please delete all words in the directory before deleting it.");
-      return;
-    }
-    const ok = window.confirm(
-      `Are you sure you want to delete the directory "${folderName}"?`,
-    );
-    if (!ok) return;
+    setDeleteConfirmText("");
+    setDeleteTarget({
+      id: currentFolderId,
+      name: folder?.name.trim() || `folder ${currentFolderId}`,
+      // the folder-wide count: `words` is only the page on screen
+      wordCount: totalWordCount,
+    });
+  };
+
+  // NFC so a Korean or Japanese name matches however the keyboard composes it
+  const deleteNameMatches =
+    deleteTarget !== null &&
+    deleteConfirmText.trim().normalize("NFC") ===
+      deleteTarget.name.normalize("NFC");
+
+  const closeDeleteModal = () => {
+    if (!deleting) setDeleteTarget(null);
+  };
+
+  const submitDeleteDirectory = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!deleteTarget || !deleteNameMatches || deletingRef.current) return;
+    deletingRef.current = true;
+    setDeleting(true);
     try {
-      await api.delete(`/folder/${currentFolderId}`);
+      await api.delete(`/folder/${deleteTarget.id}`);
+      setDeleteTarget(null);
+      // the selected rows went away with the directory
+      setCheckedWordIds([]);
       // if that was the last directory, put "(Default)" back so the
       // wordbook never ends up in an unusable state
       const updated = await ensureDefaultFolder(await fetchFolders());
@@ -465,6 +496,9 @@ export default function WordbookPage({
     } catch (err) {
       console.error("Delete directory failed:", err);
       alert("Directory deletion failed.");
+    } finally {
+      deletingRef.current = false;
+      setDeleting(false);
     }
   };
 
@@ -503,10 +537,30 @@ export default function WordbookPage({
     router.push(`/others/view-sentences?${query.toString()}`);
   };
 
-  const handleLearnedClick = (word: WordEntry) => {
-    word.learned = !word.learned;
-    setWords([...words]);
-    api.put(`/words`, word);
+  const handleLearnedClick = async (word: WordEntry) => {
+    if (savingLearnedRef.current.has(word.id)) return;
+    savingLearnedRef.current.add(word.id);
+
+    const setLearned = (learned: boolean) =>
+      setWords((prev) =>
+        prev.map((w) => (w.id === word.id ? { ...w, learned } : w)),
+      );
+    // optimistic: flip the box now, put it back if the save is rejected
+    const learned = !word.learned;
+    setLearned(learned);
+    try {
+      await api.patch(`/words/${word.id}/learned`, { learned });
+    } catch (error) {
+      console.error("Failed to save learned state:", error);
+      setLearned(word.learned);
+      alert(
+        isAxiosError(error) && error.response?.status === 403
+          ? "You can only mark words that are in your own folders or in a shared folder."
+          : "Failed to save the learned state. Please try again.",
+      );
+    } finally {
+      savingLearnedRef.current.delete(word.id);
+    }
   };
 
   // Kundoku/Ondoku only make sense for Japanese, so hide them otherwise
@@ -688,6 +742,74 @@ export default function WordbookPage({
                   disabled={creating}
                 >
                   {creating ? "Creating..." : "Create"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Directory Modal */}
+      {deleteTarget && (
+        <div style={styles.modalOverlay} onMouseDown={closeDeleteModal}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-directory-title"
+            style={styles.modal}
+            onMouseDown={(e) => {
+              e.stopPropagation();
+            }}
+          >
+            <div style={styles.modalHeader}>
+              <h3 id="delete-directory-title">Delete Directory</h3>
+            </div>
+            <form onSubmit={submitDeleteDirectory}>
+              <div style={{ ...styles.modalBody, gridTemplateColumns: "1fr" }}>
+                <div style={styles.deleteWarning}>
+                  <strong>This cannot be undone.</strong>
+                  <div>
+                    This directory has {deleteTarget.wordCount}{" "}
+                    {deleteTarget.wordCount === 1 ? "word" : "words"}. Words
+                    saved only here are deleted with it, and if you shared it,
+                    the shared post is deleted too.
+                  </div>
+                </div>
+                <label style={styles.label}>
+                  <span>To confirm, type the directory name:</span>
+                  <strong style={styles.deleteName}>{deleteTarget.name}</strong>
+                  <input
+                    style={styles.input}
+                    value={deleteConfirmText}
+                    onChange={(e) => setDeleteConfirmText(e.target.value)}
+                    disabled={deleting}
+                    autoFocus
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </label>
+              </div>
+              <div style={styles.modalFooter}>
+                <button
+                  type="button"
+                  onClick={closeDeleteModal}
+                  style={styles.button}
+                  disabled={deleting}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  style={{
+                    ...styles.button,
+                    ...styles.deleteButton,
+                    ...(!deleteNameMatches || deleting
+                      ? { opacity: 0.5, cursor: "not-allowed" }
+                      : {}),
+                  }}
+                  disabled={!deleteNameMatches || deleting}
+                >
+                  {deleting ? "Deleting..." : "Delete"}
                 </button>
               </div>
             </form>
@@ -1320,6 +1442,21 @@ const baseStyles: Record<string, React.CSSProperties> = {
     gap: 10,
     maxHeight: 420,
     overflowY: "auto",
+  },
+  deleteWarning: {
+    padding: "12px 14px",
+    borderRadius: 8,
+    border: "1px solid #f5c2c7",
+    backgroundColor: "#f8d7da",
+    color: "#842029",
+    fontSize: 14,
+    lineHeight: 1.5,
+  },
+  deleteName: {
+    color: "#111827",
+    overflowWrap: "anywhere",
+    whiteSpace: "pre-wrap",
+    userSelect: "text",
   },
   modalFooter: {
     padding: "12px 16px",

@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { isAxiosError } from "axios";
 import {
   SharedFolder,
   WordEntry,
@@ -44,6 +45,9 @@ export default function SharedFolderPage(props: {
   const [sharedWordsTotal, setSharedWordsTotal] = useState(0);
   const [mySharedFolders, setMySharedFolders] = useState<SharedFolder[]>([]);
   const [showMySharedModal, setShowMySharedModal] = useState(false);
+  // folder currently being copied into the user's own; null when idle
+  const [copyingFolderId, setCopyingFolderId] = useState<number | null>(null);
+  const copyingRef = useRef(false);
 
   // Share Folder UI state
   const [showShareModal, setShowShareModal] = useState(false);
@@ -266,19 +270,32 @@ export default function SharedFolderPage(props: {
     await viewMySharedFolders();
     setShowMySharedModal(true);
   };
-  const addSharedFolderToMyFolders = async (wordFolder: WordFolder) => {
-    const ok = window.confirm("Add this shared folder to my word folders?");
+  const addSharedFolderToMyFolders = async (sharedFolder: SharedFolder) => {
+    // every call creates another folder, so never let two overlap
+    if (copyingRef.current) return;
+    const ok = window.confirm(
+      "Copy this shared folder and its words to my word folders?",
+    );
     if (!ok) return;
+    copyingRef.current = true;
+    // userId here is whoever shared the folder, not the signed-in user
+    const { userId: ownerId, folderId } = sharedFolder.id;
+    setCopyingFolderId(folderId);
     try {
-      await api.post(
-        `/folder/SharedFolderToMyWordFolder?userId=${userId}`,
-        wordFolder,
-      );
+      await api.post(`/sharedFolder/${ownerId}/${folderId}/copy`);
+      alert("Folder copied to your word folders.");
+      await fetchFolders();
     } catch (error) {
-      console.error("Add shared folder to my folders error:", error);
-      alert("Failed to add shared folder to my folders.");
+      console.error("Copy shared folder error:", error);
+      alert(
+        isAxiosError(error) && error.response?.status === 404
+          ? "This folder is no longer shared."
+          : "Failed to add shared folder to my folders.",
+      );
+    } finally {
+      copyingRef.current = false;
+      setCopyingFolderId(null);
     }
-    await fetchFolders();
   };
   const fetchFolders = async (): Promise<WordFolder[] | undefined> => {
     try {
@@ -421,14 +438,18 @@ export default function SharedFolderPage(props: {
                   View
                 </button>
                 <button
-                  onClick={() => addSharedFolderToMyFolders(folder.wordFolder)}
+                  onClick={() => addSharedFolderToMyFolders(folder)}
+                  disabled={copyingFolderId !== null}
                   style={{
                     ...styles.button,
                     ...styles.successAction,
                     flex: 1,
+                    ...(copyingFolderId !== null
+                      ? { opacity: 0.6, cursor: "not-allowed" }
+                      : {}),
                   }}
                 >
-                  Add
+                  {copyingFolderId === folder.id.folderId ? "Adding…" : "Add"}
                 </button>
               </div>
             </div>
