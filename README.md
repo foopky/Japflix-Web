@@ -115,7 +115,7 @@ List endpoints are expected to return the Spring `PagedModel` envelope (`content
 - **`learned` is stored per user, through `PATCH /words/{wordId}/learned`.** Don't use `PUT /words` for it: that edits the word itself and returns 403 when another user has saved it too, or when it is not in a folder yet.
 - **`POST /sharedFolder/{userId}/{folderId}/copy` creates a new folder on every call**, so the button is disabled while a copy is running. `userId` is the person who shared the folder, not the signed-in user.
 - **`GET /create_sentences` can return 400 (rejected input) or 429 (20 calls per user per 60 seconds, shared with meaning auto-fill).** Each has its own message on the create-sentences screen.
-- Deleting the last directory recreates `(Default)` automatically, and the UI requires a directory to be empty before deleting it (the backend itself does not).
+- Deleting the last directory recreates `(Default)` automatically, and deleting any directory requires typing its name: the backend also deletes its shared post and any words saved only there.
 
 ## Deployment
 

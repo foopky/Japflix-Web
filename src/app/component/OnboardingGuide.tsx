@@ -45,7 +45,7 @@ const STEPS: GuideStep[] = [
     lines: [
       "Create Directory makes a new folder — one per language or topic works well.",
       "Use the Show folder selector to switch between directories.",
-      "A directory has to be empty before it can be deleted.",
+      "Deleting a directory asks you to type its name, because words saved only there are deleted with it.",
     ],
   },
   {
