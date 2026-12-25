@@ -1,3 +1,5 @@
+import type { MessageKey, Translate } from "./i18n";
+
 /**
  * Password policy, shared by signup and the settings password change so the two
  * cannot drift apart — a weaker rule on either one makes the stronger rule
@@ -19,34 +21,34 @@ export const PASSWORD_MAX_BYTES = 72;
 
 export interface PasswordRule {
   id: string;
-  label: string;
+  labelKey: MessageKey;
   test: (value: string) => boolean;
 }
 
 export const PASSWORD_RULES: PasswordRule[] = [
   {
     id: "length",
-    label: `At least ${PASSWORD_MIN_LENGTH} characters`,
+    labelKey: "passwordLength",
     test: (value) => value.length >= PASSWORD_MIN_LENGTH,
   },
   {
     id: "lowercase",
-    label: "A lowercase letter (a–z)",
+    labelKey: "passwordLowercase",
     test: (value) => /[a-z]/.test(value),
   },
   {
     id: "uppercase",
-    label: "An uppercase letter (A–Z)",
+    labelKey: "passwordUppercase",
     test: (value) => /[A-Z]/.test(value),
   },
   {
     id: "number",
-    label: "A number (0–9)",
+    labelKey: "passwordNumber",
     test: (value) => /[0-9]/.test(value),
   },
   {
     id: "symbol",
-    label: "A special character (!@#$%…)",
+    labelKey: "passwordSymbol",
     test: (value) => /[^A-Za-z0-9]/.test(value),
   },
 ];
@@ -56,13 +58,8 @@ function byteLength(value: string): number {
   return new TextEncoder().encode(value).length;
 }
 
-/**
- * Lowercases only the leading character so a label reads naturally mid-sentence.
- * `toLowerCase()` on the whole string would turn "An uppercase letter (A–Z)"
- * into "an uppercase letter (a–z)", which asks for the opposite of the rule.
- */
-function decapitalize(label: string): string {
-  return label.charAt(0).toLowerCase() + label.slice(1);
+export function passwordRuleLabel(rule: PasswordRule, t: Translate): string {
+  return t(rule.labelKey, { min: PASSWORD_MIN_LENGTH });
 }
 
 /**
@@ -70,19 +67,18 @@ function decapitalize(label: string): string {
  * Used for the message shown on submit; the live checklist reads
  * `PASSWORD_RULES` directly.
  */
-export function getPasswordError(value: string): string | null {
+export function getPasswordError(
+  value: string,
+  t: Translate,
+): string | null {
   const unmet = PASSWORD_RULES.filter((rule) => !rule.test(value));
   if (unmet.length > 0) {
-    return `Password must contain: ${unmet
-      .map((rule) => decapitalize(rule.label))
-      .join(", ")}.`;
+    return t("passwordUnmet", {
+      rules: unmet.map((rule) => passwordRuleLabel(rule, t)).join(", "),
+    });
   }
   if (byteLength(value) > PASSWORD_MAX_BYTES) {
-    return `Password must be ${PASSWORD_MAX_BYTES} bytes or fewer.`;
+    return t("passwordTooLong", { max: PASSWORD_MAX_BYTES });
   }
   return null;
-}
-
-export function isPasswordValid(value: string): boolean {
-  return getPasswordError(value) === null;
 }

@@ -4,14 +4,18 @@ import React, { FormEvent, useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { isAxiosError } from "axios";
 import { api, useAccessToken } from "@/lib/api";
+import { useI18n } from "@/lib/i18n-client";
 import { useIsMobile, useResponsiveStyles } from "@/lib/responsive";
 import { WORDS_PAGE_SIZE, fetchWordsPage } from "@/lib/words";
 import {
   DEFAULT_MEANING_LANGUAGE,
-  MEANING_LANGUAGES,
+  
   detectMeaningLanguage,
   matchesMeaningLanguage,
+  meaningLanguageName,
+  meaningLanguageOptions,
   meaningLanguageSuffix,
+
   meaningLanguagesIn,
 } from "@/lib/languages";
 import type {
@@ -29,12 +33,29 @@ import OnboardingGuide, {
 const DEFAULT_FOLDER_NAME = "(Default)";
 const DEFAULT_FOLDER_LANGUAGE = "japanese";
 
+const MENU_ITEMS = [
+  "sharedFolders",
+  "sentenceLists",
+  "test",
+  "settings",
+  "howToUse",
+] as const;
+type MenuItem = (typeof MENU_ITEMS)[number];
+
+const MENU_ROUTES: Record<Exclude<MenuItem, "howToUse">, string> = {
+  sharedFolders: "/others/shared-folder",
+  sentenceLists: "/others/view-sentences",
+  test: "/others/quiz",
+  settings: "/others/settings",
+};
+
 export default function WordbookPage({
   authToken,
   userId,
 }: WordbookClientProps) {
   useAccessToken(authToken);
   const router = useRouter();
+  const { t, locale } = useI18n();
   const isMobile = useIsMobile();
   const styles = useResponsiveStyles(baseStyles, mobileStyles);
   const [words, setWords] = useState<WordEntry[]>([]);
@@ -42,19 +63,13 @@ export default function WordbookPage({
   const [checkedWordIds, setCheckedWordIds] = useState<number[]>([]);
   const [folders, setFolders] = useState<WordFolder[]>([]);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [CURRENT_DIRECTORY, setCURRENT_DIRECTORY] = useState("MY FOLDER");
+  
   // 1-based for the UI; the backend is 0-based. `words` holds only the page
   // currently on screen, so totals have to come from the server.
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
   const [totalWordCount, setTotalWordCount] = useState(0);
-  const quickMenuItems = [
-    "Shared folder",
-    "Sentence Lists",
-    "Test",
-    "Settings",
-    "How to use",
-  ];
+  
   const [showGuide, setShowGuide] = useState(false);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   // "" = show every folder regardless of the language its meanings are in
@@ -148,7 +163,7 @@ export default function WordbookPage({
       return folderList;
     } catch (error) {
       console.error("Failed to fetch folders:", error);
-      alert("Failed to fetch folders.");
+      alert(t("fetchFoldersFailed"));
     }
   };
 
@@ -167,7 +182,7 @@ export default function WordbookPage({
           language: DEFAULT_FOLDER_LANGUAGE,
           // nobody gets to pick for the auto-created folder, so guess from the
           // browser locale
-          meaningLanguage: detectMeaningLanguage(),
+          meaningLanguage: detectMeaningLanguage(locale),
         },
       );
       return await fetchFolders();
@@ -203,7 +218,7 @@ export default function WordbookPage({
       setCurrentPage(result.page + 1);
     } catch (error) {
       console.error("Failed to fetch words:", error);
-      alert("Failed to fetch words.");
+      alert(t("fetchWordsFailed"));
     }
   };
 
@@ -235,20 +250,7 @@ export default function WordbookPage({
     setShowGuide(false);
   };
 
-  // keep CURRENT_DIRECTORY in sync with the selected folder name
-  useEffect(() => {
-    if (!currentFolderId) {
-      setCURRENT_DIRECTORY("No folder selected");
-      return;
-    }
-
-    const currentFolder = folders.find((f) => f.id === currentFolderId);
-    if (currentFolder) {
-      setCURRENT_DIRECTORY(currentFolder.name);
-    } else {
-      setCURRENT_DIRECTORY("MY FOLDER");
-    }
-  }, [currentFolderId, folders]);
+  
 
   const handleAddWord = (e?: FormEvent) => {
     // when Add button clicked: open modal and initialize form model
@@ -306,7 +308,7 @@ export default function WordbookPage({
           );
         } catch (err) {
           console.error("addwordtofolder failed:", err);
-          alert("Failed to add word to folder.");
+          alert(t("addToFolderFailed"));
         }
       }
       // setWords((prev) => [created, ...prev]);
@@ -314,10 +316,10 @@ export default function WordbookPage({
       setAddWord(null);
       // refresh the page we're on so the totals stay right
       await fetchWords(currentFolderId, currentPage);
-      alert("Word successfully added.");
+      alert(t("wordAdded"));
     } catch (error) {
       console.error("Word add error: ", error);
-      alert("Word add failed.");
+      alert(t("wordAddFailed"));
     }
   };
 
@@ -326,7 +328,7 @@ export default function WordbookPage({
     matchesMeaningLanguage(f.meaningLanguage, meaningLanguageFilter),
   );
   // only offer languages that some folder actually uses
-  const folderMeaningLanguages = meaningLanguagesIn(folders);
+  const folderMeaningLanguages = meaningLanguagesIn(folders, locale);
 
   // when user selects a folder to view, update currentFolderId and reload words
   const handleSelectFolderForView = async (folderId: number | null) => {
@@ -358,7 +360,7 @@ export default function WordbookPage({
       name: "",
       language: "japanese",
       // preselect the language the user most likely writes meanings in
-      meaningLanguage: detectMeaningLanguage(),
+      meaningLanguage: detectMeaningLanguage(locale),
     });
     setShowCreateModal(true);
   };
@@ -373,7 +375,7 @@ export default function WordbookPage({
   const submitCreateDirectory = async (e?: FormEvent) => {
     if (e) e.preventDefault();
     if (!folderForm.name.trim()) {
-      alert("Please enter a folder name.");
+      alert(t("enterFolderName"));
       return;
     }
     try {
@@ -388,22 +390,22 @@ export default function WordbookPage({
       // refresh folder list after creation
       await fetchFolders();
       setShowCreateModal(false);
-      alert("Directory created.");
+      alert(t("directoryCreated"));
     } catch (error) {
       console.error("Create directory error:", error);
-      alert("Directory creation failed.");
+      alert(t("directoryCreateFailed"));
     } finally {
       setCreating(false);
     }
   };
   const handleDeleteWord = async () => {
     if (checkedWordIds.length === 0) {
-      alert("Please select at least one word to delete.");
+      alert(t("selectWordToDelete"));
       return;
     }
     if (
       !window.confirm(
-        `Are you sure you want to delete the selected ${checkedWordIds.length} words?`,
+        t("confirmDeleteWords", { count: checkedWordIds.length }),
       )
     ) {
       return;
@@ -427,10 +429,10 @@ export default function WordbookPage({
       const remaining = Math.max(0, totalWordCount - deletedCount);
       const lastPage = Math.max(1, Math.ceil(remaining / WORDS_PAGE_SIZE));
       await fetchWords(currentFolderId, Math.min(currentPage, lastPage));
-      alert("Words deleted.");
+      alert(t("wordsDeleted"));
     } catch (error) {
       console.error("Failed to delete words:", error);
-      alert("Failed to delete some words. Please try again.");
+      alert(t("wordsDeleteFailed"));
       // resync so partially-deleted state is reflected correctly
       await fetchWords(currentFolderId, currentPage);
     }
@@ -448,7 +450,7 @@ export default function WordbookPage({
 
   const handleDeleteDirectory = () => {
     if (!currentFolderId) {
-      alert("No directory to delete.");
+      alert(t("noDirectoryToDelete"));
       return;
     }
     const folder = folders.find((f) => f.id === currentFolderId);
@@ -492,33 +494,27 @@ export default function WordbookPage({
         setCurrentFolderId(null);
         resetWordList();
       }
-      alert("Directory deleted.");
+      alert(t("directoryDeleted"));
     } catch (err) {
       console.error("Delete directory failed:", err);
-      alert("Directory deletion failed.");
+      alert(t("directoryDeleteFailed"));
     } finally {
       deletingRef.current = false;
       setDeleting(false);
     }
   };
 
-  const handleQuickMenuSelect = (label: string) => {
+  const handleQuickMenuSelect = (item: MenuItem) => {
     // NOTE: folders are intentionally NOT passed in the URL. WordFolder embeds
     // the User object (incl. password), and each destination fetches its own
     // folders, so putting them in the query string would leak that data into
     // the address bar, browser history and server logs.
-    if (label === "Shared folder") {
-      router.push(`/others/shared-folder`);
-    } else if (label === "Sentence Lists") {
-      router.push(`/others/view-sentences`);
-    } else if (label === "Test") {
-      router.push(`/others/quiz`);
-    } else if (label === "Chrome Extension") {
-    } else if (label === "Settings") {
-      router.push(`/others/settings`);
-    } else if (label === "How to use") {
+    if (item === "howToUse") {
       setShowGuide(true);
+    } else {
+      router.push(MENU_ROUTES[item]);
     }
+
     setIsMenuOpen(false);
   };
 
@@ -555,8 +551,8 @@ export default function WordbookPage({
       setLearned(word.learned);
       alert(
         isAxiosError(error) && error.response?.status === 403
-          ? "You can only mark words that are in your own folders or in a shared folder."
-          : "Failed to save the learned state. Please try again.",
+          ? t("learnedForbidden")
+          : t("learnedFailed"),
       );
     } finally {
       savingLearnedRef.current.delete(word.id);
@@ -603,7 +599,7 @@ export default function WordbookPage({
       <div style={styles.menuWrapper} ref={menuRef}>
         <button
           type="button"
-          aria-label="Toggle quick menu"
+          aria-label={t("menuToggle")}
           aria-expanded={isMenuOpen}
           onClick={() => setIsMenuOpen((prev) => !prev)}
           style={{
@@ -617,14 +613,14 @@ export default function WordbookPage({
         </button>
         {isMenuOpen && (
           <div style={styles.menuDropdown}>
-            {quickMenuItems.map((label) => (
+            {MENU_ITEMS.map((item) => (
               <button
                 type="button"
-                key={label}
+                key={item}
                 style={styles.menuItem}
-                onClick={() => handleQuickMenuSelect(label)}
+                onClick={() => handleQuickMenuSelect(item)}
               >
-                {label}
+                {t(item)}
               </button>
             ))}
           </div>
@@ -638,10 +634,10 @@ export default function WordbookPage({
             onClick={handleAddWord}
             style={{ ...styles.button, ...styles.addButton }}
           >
-            ➕ Add Word
+            ➕ {t("addWord")}
           </button>
           <button onClick={handleCreateDirectory} style={styles.button}>
-            📁 Create Directory
+            📁 {t("createDirectory")}
           </button>
           <button
             onClick={handleDeleteDirectory}
@@ -649,18 +645,18 @@ export default function WordbookPage({
             disabled={!currentFolderId}
             title={
               currentFolderId
-                ? "Delete current directory"
-                : "No directory to delete"
+                ? t("deleteCurrentDirectory")
+                : t("noDirectoryToDelete")
             }
           >
-            🗑️ Delete Directory
+            🗑️ {t("deleteDirectory")}
           </button>
           <button
             onClick={handleDeleteWord}
             style={{ ...styles.button, ...styles.deleteButton }}
             disabled={checkedWordIds.length === 0}
           >
-            🗑️ Delete Word ({checkedWordIds.length})
+            🗑️ {t("deleteWords", { count: checkedWordIds.length })}
           </button>
         </div>
       </header>
@@ -678,12 +674,12 @@ export default function WordbookPage({
             }}
           >
             <div style={styles.modalHeader}>
-              <h3>Create New Directory</h3>
+              <h3>{t("createDirectoryTitle")}</h3>
             </div>
             <form onSubmit={submitCreateDirectory}>
               <div style={{ ...styles.modalBody, gridTemplateColumns: "1fr" }}>
                 <label style={styles.label}>
-                  Name
+                  {t("name")}
                   <input
                     style={styles.input}
                     value={folderForm.name}
@@ -695,7 +691,7 @@ export default function WordbookPage({
                   />
                 </label>
                 <label style={styles.label}>
-                  Language
+                  {t("language")}
                   <input
                     style={styles.input}
                     value={folderForm.language}
@@ -707,7 +703,7 @@ export default function WordbookPage({
                   />
                 </label>
                 <label style={styles.label}>
-                  Meaning language
+                  {t("meaningLanguage")}
                   <select
                     style={styles.input}
                     value={folderForm.meaningLanguage}
@@ -716,15 +712,13 @@ export default function WordbookPage({
                     }
                     required
                   >
-                    {MEANING_LANGUAGES.map((lang) => (
+                    {meaningLanguageOptions(locale).map((lang) => (
                       <option key={lang.code} value={lang.code}>
                         {lang.name}
                       </option>
                     ))}
                   </select>
-                  <span style={styles.fieldHint}>
-                    The language you write the meanings in.
-                  </span>
+                  <span style={styles.fieldHint}>{t("meaningLanguageHint")}</span>
                 </label>
               </div>
               <div style={styles.modalFooter}>
@@ -733,15 +727,13 @@ export default function WordbookPage({
                   onClick={() => setShowCreateModal(false)}
                   style={styles.button}
                   disabled={creating}
-                >
-                  Cancel
-                </button>
+                >{t("cancel")}</button>
                 <button
                   type="submit"
                   style={{ ...styles.button, ...styles.addButton }}
                   disabled={creating}
                 >
-                  {creating ? "Creating..." : "Create"}
+                  {creating ? t("creating") : t("create")}
                 </button>
               </div>
             </form>
@@ -762,21 +754,20 @@ export default function WordbookPage({
             }}
           >
             <div style={styles.modalHeader}>
-              <h3 id="delete-directory-title">Delete Directory</h3>
+              <h3 id="delete-directory-title">{t("deleteDirectory")}</h3>
             </div>
             <form onSubmit={submitDeleteDirectory}>
               <div style={{ ...styles.modalBody, gridTemplateColumns: "1fr" }}>
                 <div style={styles.deleteWarning}>
-                  <strong>This cannot be undone.</strong>
+                  <strong>{t("cannotUndo")}</strong>
                   <div>
-                    This directory has {deleteTarget.wordCount}{" "}
-                    {deleteTarget.wordCount === 1 ? "word" : "words"}. Words
-                    saved only here are deleted with it, and if you shared it,
-                    the shared post is deleted too.
+                    {t("deleteDirectoryWarning", {
+                      count: deleteTarget.wordCount,
+                    })}
                   </div>
                 </div>
                 <label style={styles.label}>
-                  <span>To confirm, type the directory name:</span>
+                  <span>{t("typeNameToConfirm")}</span>
                   <strong style={styles.deleteName}>{deleteTarget.name}</strong>
                   <input
                     style={styles.input}
@@ -795,9 +786,7 @@ export default function WordbookPage({
                   onClick={closeDeleteModal}
                   style={styles.button}
                   disabled={deleting}
-                >
-                  Cancel
-                </button>
+                >{t("cancel")}</button>
                 <button
                   type="submit"
                   style={{
@@ -809,7 +798,7 @@ export default function WordbookPage({
                   }}
                   disabled={!deleteNameMatches || deleting}
                 >
-                  {deleting ? "Deleting..." : "Delete"}
+                  {deleting ? t("deleting") : t("delete")}
                 </button>
               </div>
             </form>
@@ -828,12 +817,12 @@ export default function WordbookPage({
             }}
           >
             <div style={styles.modalHeader}>
-              <h3>Add New Word</h3>
+              <h3>{t("addWordTitle")}</h3>
             </div>
             <form onSubmit={handleSubmitForm}>
               <div style={styles.modalBody}>
                 <label style={styles.label}>
-                  Folder
+                  {t("folder")}
                   <select
                     style={styles.input}
                     value={addWordFolderId ?? ""}
@@ -842,17 +831,17 @@ export default function WordbookPage({
                       setAddWordFolderId(v === "" ? null : parseInt(v, 10));
                     }}
                   >
-                    <option value="">-- Choose Directory --</option>
+                    <option value="">{t("chooseDirectory")}</option>
                     {folders.map((f) => (
                       <option key={f.id} value={f.id}>
                         {f.name} ({f.language}
-                        {meaningLanguageSuffix(f.meaningLanguage, " → ")})
+                        {meaningLanguageSuffix(f.meaningLanguage, locale, " → ")})
                       </option>
                     ))}
                   </select>
                 </label>
                 <label style={styles.label}>
-                  Language
+                  {t("language")}
                   <input
                     style={styles.input}
                     value={addWord.language}
@@ -862,7 +851,7 @@ export default function WordbookPage({
                   />
                 </label>
                 <label style={styles.label}>
-                  POS
+                  {t("pos")}
                   <input
                     style={styles.input}
                     value={addWord.pos}
@@ -870,7 +859,7 @@ export default function WordbookPage({
                   />
                 </label>
                 <label style={styles.label}>
-                  Word
+                  {t("word")}
                   <input
                     style={styles.input}
                     value={addWord.word}
@@ -879,7 +868,7 @@ export default function WordbookPage({
                   />
                 </label>
                 <label style={styles.label}>
-                  Meaning
+                  {t("meaning")}
                   <textarea
                     style={styles.textarea}
                     value={addWord.meaning}
@@ -896,10 +885,10 @@ export default function WordbookPage({
                       handleFormChange("learned", e.target.checked)
                     }
                   />{" "}
-                  Learned
+                  {t("learned")}
                 </label>
                 <label style={styles.label}>
-                  Kundoku
+                  {t("kundoku")}
                   <input
                     style={styles.input}
                     value={addWord.kundoku}
@@ -909,7 +898,7 @@ export default function WordbookPage({
                   />
                 </label>
                 <label style={styles.label}>
-                  Ondoku
+                  {t("ondoku")}
                   <input
                     style={styles.input}
                     value={addWord.ondoku}
@@ -917,7 +906,7 @@ export default function WordbookPage({
                   />
                 </label>
                 <label style={styles.label}>
-                  Pronunciation
+                  {t("pronunciation")}
                   <input
                     style={styles.input}
                     value={addWord.pronunciation}
@@ -932,15 +921,11 @@ export default function WordbookPage({
                   type="button"
                   onClick={handleCloseForm}
                   style={styles.button}
-                >
-                  Cancel
-                </button>
+                >{t("cancel")}</button>
                 <button
                   type="submit"
                   style={{ ...styles.button, ...styles.addButton }}
-                >
-                  Save
-                </button>
+                >{t("save")}</button>
               </div>
             </form>
           </div>
@@ -951,7 +936,7 @@ export default function WordbookPage({
       {folders.length > 0 && (
         <div style={styles.folderControls}>
           <div>
-            <label style={{ marginRight: 8 }}>Show folder:</label>
+            <label style={{ marginInlineEnd: 8 }}>{t("showFolder")}</label>
             <select
               value={currentFolderId ?? ""}
               onChange={(e) =>
@@ -960,23 +945,23 @@ export default function WordbookPage({
                 )
               }
             >
-              <option value="">-- none --</option>
+              <option value="">{t("none")}</option>
               {visibleFolders.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.name}
-                  {meaningLanguageSuffix(f.meaningLanguage)}
+                  {meaningLanguageSuffix(f.meaningLanguage, locale)}
                 </option>
               ))}
             </select>
           </div>
           {folderMeaningLanguages.length > 0 && (
             <div>
-              <label style={{ marginRight: 8 }}>Meaning language:</label>
+              <label style={{ marginInlineEnd: 8 }}>{t("meaningLanguage")}:</label>
               <select
                 value={meaningLanguageFilter}
                 onChange={(e) => handleMeaningLanguageFilter(e.target.value)}
               >
-                <option value="">All languages</option>
+                <option value="">{t("allLanguages")}</option>
                 {folderMeaningLanguages.map((lang) => (
                   <option key={lang.code} value={lang.code}>
                     {lang.name}
@@ -993,12 +978,15 @@ export default function WordbookPage({
         {/* 🌟 Current Directory Display Area */}
         <div style={styles.directoryDisplay}>
           <span style={styles.directoryText}>
-            Current Directory: <strong>{CURRENT_DIRECTORY}</strong>
-            {currentFolder &&
-              meaningLanguageSuffix(
-                currentFolder.meaningLanguage,
-                " · Meaning in ",
-              )}
+            {t("currentDirectory")}{" "}
+            <strong>{currentFolder?.name ?? t("noFolderSelected")}</strong>
+            {currentFolder?.meaningLanguage &&
+              ` · ${t("meaningIn", {
+                language: meaningLanguageName(
+                  currentFolder.meaningLanguage,
+                  locale,
+                ),
+              })}`}
           </span>
         </div>
 
@@ -1016,24 +1004,24 @@ export default function WordbookPage({
                   />
                 </th>
                 <th style={{ ...styles.tableHeader, width: "10%" }}>
-                  Language
+                  {t("language")}
                 </th>
-                <th style={{ ...styles.tableHeader, width: "5%" }}>Pos</th>
-                <th style={{ ...styles.tableHeader, width: "15%" }}>Word</th>
-                <th style={{ ...styles.tableHeader, width: "25%" }}>Meaning</th>
-                <th style={{ ...styles.tableHeader, width: "5%" }}>Learned</th>
+                <th style={{ ...styles.tableHeader, width: "5%" }}>{t("pos")}</th>
+                <th style={{ ...styles.tableHeader, width: "15%" }}>{t("word")}</th>
+                <th style={{ ...styles.tableHeader, width: "25%" }}>{t("meaning")}</th>
+                <th style={{ ...styles.tableHeader, width: "5%" }}>{t("learned")}</th>
                 {showJapaneseColumns && (
                   <>
                     <th style={{ ...styles.tableHeader, width: "10%" }}>
-                      Kundoku
+                      {t("kundoku")}
                     </th>
                     <th style={{ ...styles.tableHeader, width: "10%" }}>
-                      Ondoku
+                      {t("ondoku")}
                     </th>
                   </>
                 )}
                 <th style={{ ...styles.tableHeader, width: "17%" }}>
-                  Pronunciation
+                  {t("pronunciation")}
                 </th>
                 <th
                   style={{
@@ -1042,7 +1030,7 @@ export default function WordbookPage({
                     textAlign: "center",
                   }}
                 >
-                  Add Sentence
+                  {t("addSentence")}
                 </th>
                 <th
                   style={{
@@ -1051,7 +1039,7 @@ export default function WordbookPage({
                     textAlign: "center",
                   }}
                 >
-                  View Sentence
+                  {t("viewSentence")}
                 </th>
               </tr>
             </thead>
@@ -1090,7 +1078,7 @@ export default function WordbookPage({
                       type="button"
                       onClick={() => handleCreateSentence(word)}
                       style={styles.createSentenceButton}
-                      title="Sentence Lists for entire word"
+                      title={t("addSentenceTitle")}
                     >
                       +
                     </button>
@@ -1100,7 +1088,7 @@ export default function WordbookPage({
                       type="button"
                       onClick={() => handleViewSentence(word)}
                       style={styles.viewSentenceButton}
-                      title="View saved sentences for this word"
+                      title={t("viewSentenceTitle")}
                     >
                       📄
                     </button>
@@ -1111,12 +1099,10 @@ export default function WordbookPage({
           </table>
         </div>
         {isInitialLoading ? (
-          <div style={styles.noData}>Loading...</div>
+          <div style={styles.noData}>{t("loading")}</div>
         ) : (
           words.length === 0 && (
-            <div style={styles.noData}>
-              There are no words in the current directory.
-            </div>
+            <div style={styles.noData}>{t("emptyDirectory")}</div>
           )
         )}
 
@@ -1131,7 +1117,7 @@ export default function WordbookPage({
                 ...(currentPage === 1 ? styles.pageButtonDisabled : {}),
               }}
             >
-              ‹ Prev
+              {t("prev")}
             </button>
             {pageNumbers.map((page) => (
               <button
@@ -1153,10 +1139,14 @@ export default function WordbookPage({
                 ...(currentPage === pageCount ? styles.pageButtonDisabled : {}),
               }}
             >
-              Next ›
+              {t("next")}
             </button>
             <span style={styles.pageEllipsis}>
-              Page {currentPage} / {pageCount} · {totalWordCount} words
+              {t("pageInfo", {
+                page: currentPage,
+                pages: pageCount,
+                count: totalWordCount,
+              })}
             </span>
           </div>
         )}
@@ -1182,7 +1172,7 @@ const baseStyles: Record<string, React.CSSProperties> = {
     borderBottom: "2px solid #eee",
     paddingBottom: "10px",
     // reserve space so the fixed hamburger button never covers the buttons
-    paddingRight: "64px",
+    paddingInlineEnd: "64px",
   },
   title: {
     fontSize: "28px",
@@ -1196,7 +1186,7 @@ const baseStyles: Record<string, React.CSSProperties> = {
   menuWrapper: {
     position: "fixed",
     top: 20,
-    right: 20,
+    insetInlineEnd: 20,
     display: "flex",
     flexDirection: "column",
     alignItems: "flex-end",
@@ -1246,7 +1236,7 @@ const baseStyles: Record<string, React.CSSProperties> = {
     backgroundColor: "#fff",
     borderRadius: 12,
     padding: "12px 16px",
-    textAlign: "left",
+    textAlign: "start",
     fontSize: 15,
     fontWeight: 600,
     color: "#0f172a",
@@ -1279,8 +1269,8 @@ const baseStyles: Record<string, React.CSSProperties> = {
     fontSize: "22px",
     color: "#555",
     marginBottom: "15px",
-    borderLeft: "4px solid #0070f3",
-    paddingLeft: "10px",
+    borderInlineStart: "4px solid #0070f3",
+    paddingInlineStart: "10px",
   },
   folderControls: {
     margin: "10px 0",
@@ -1288,14 +1278,14 @@ const baseStyles: Record<string, React.CSSProperties> = {
     flexWrap: "wrap",
     alignItems: "center",
     gap: "18px",
-    textAlign: "left",
+    textAlign: "start",
   },
   wordTableContainer: {
     marginBottom: "40px",
     position: "relative",
   },
   directoryDisplay: {
-    textAlign: "right",
+    textAlign: "end",
     marginBottom: "10px",
   },
   directoryText: {
@@ -1326,7 +1316,7 @@ const baseStyles: Record<string, React.CSSProperties> = {
   },
   tableHeader: {
     padding: "12px 10px",
-    textAlign: "left",
+    textAlign: "start",
     borderBottom: "2px solid #ddd",
     fontSize: "14px",
     color: "#333",
@@ -1405,7 +1395,7 @@ const baseStyles: Record<string, React.CSSProperties> = {
     backgroundColor: "#f8fafc",
   },
   pageEllipsis: {
-    marginLeft: "8px",
+    marginInlineStart: "8px",
     color: "#666",
     fontSize: "14px",
   },
@@ -1506,8 +1496,8 @@ const mobileStyles: Record<string, React.CSSProperties> = {
   container: { padding: "16px 12px 28px" },
   // the buttons wrap onto their own full-width row here, so only the title
   // has to keep clear of the floating menu button
-  header: { paddingRight: 0, gap: 12, marginBottom: 20 },
-  title: { fontSize: 22, margin: 0, paddingRight: 52 },
+  header: { paddingInlineEnd: 0, gap: 12, marginBottom: 20 },
+  title: { fontSize: 22, margin: 0, paddingInlineEnd: 52 },
   buttonGroup: { width: "100%", gap: 8 },
   // two per row on a phone, and they share the leftover space evenly
   button: { flex: "1 1 140px", padding: "10px 12px", fontSize: 13 },
@@ -1521,14 +1511,14 @@ const mobileStyles: Record<string, React.CSSProperties> = {
   },
   menuItem: { padding: "11px 14px", fontSize: 14 },
   folderControls: { flexDirection: "column", alignItems: "stretch", gap: 10 },
-  directoryDisplay: { textAlign: "left" },
+  directoryDisplay: { textAlign: "start" },
   directoryText: { display: "inline-block", fontSize: 14 },
   pagination: { gap: 6, marginTop: 16, padding: "12px 0" },
   pageButton: { padding: "8px 10px", minWidth: 36, fontSize: 13 },
   // the counter gets a line of its own under the buttons
   pageEllipsis: {
     flexBasis: "100%",
-    marginLeft: 0,
+    marginInlineStart: 0,
     marginTop: 6,
     textAlign: "center",
   },

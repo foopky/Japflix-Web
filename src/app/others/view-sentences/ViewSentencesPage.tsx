@@ -1,6 +1,8 @@
 "use client";
 import { api, useAccessToken } from "@/lib/api";
+import { useI18n } from "@/lib/i18n-client";
 import { useIsMobile } from "@/lib/responsive";
+import { sentenceStyleLabel } from "@/lib/sentences";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type {
@@ -15,6 +17,7 @@ export default function ViewSentencesPage({
 }: ViewSentencesPageProps) {
   useAccessToken(authToken);
   const router = useRouter();
+  const { t } = useI18n();
   const isMobile = useIsMobile();
   const [sentences, setSentences] = useState<SentenceResponse[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -41,7 +44,7 @@ export default function ViewSentencesPage({
       }
     } catch (error) {
       console.error("Failed to fetch sentences:", error);
-      alert("Failed to fetch sentences.");
+      alert(t("fetchSentencesFailed"));
     } finally {
       setIsLoading(false);
     }
@@ -54,7 +57,7 @@ export default function ViewSentencesPage({
       setSentences(response.data);
     } catch (error) {
       console.error("Failed to fetch sentences:", error);
-      alert("Failed to fetch sentences.");
+      alert(t("fetchSentencesFailed"));
     } finally {
       setIsLoading(false);
     }
@@ -134,7 +137,7 @@ export default function ViewSentencesPage({
     },
     sentenceCard: {
       background: "linear-gradient(135deg, #f0f4ff 0%, #e0e7ff 100%)",
-      borderLeft: "5px solid #667eea",
+      borderInlineStart: "5px solid #667eea",
       borderRadius: "12px",
       padding: "20px",
       marginBottom: "16px",
@@ -184,7 +187,7 @@ export default function ViewSentencesPage({
       color: "#4b5563",
       lineHeight: "1.6",
       // the indent costs too much of a narrow screen to be worth keeping
-      marginLeft: isMobile ? 0 : "51px",
+      marginInlineStart: isMobile ? 0 : "51px",
       padding: "12px 16px",
       background: "rgba(255, 255, 255, 0.7)",
       borderRadius: "8px",
@@ -197,7 +200,7 @@ export default function ViewSentencesPage({
       borderRadius: "20px",
       backgroundColor: "#dbeafe",
       color: "#0c4a6e",
-      marginLeft: isMobile ? 0 : "51px",
+      marginInlineStart: isMobile ? 0 : "51px",
       marginTop: "8px",
     },
     noData: {
@@ -243,9 +246,7 @@ export default function ViewSentencesPage({
           onMouseLeave={(e) => {
             e.currentTarget.style.background = "#f8fafc";
           }}
-        >
-          ← Back
-        </button>
+        >{t("back")}</button>
 
         {/* Header Section */}
         {hasWordId && wordInfo ? (
@@ -255,19 +256,18 @@ export default function ViewSentencesPage({
           </div>
         ) : (
           <div style={styles.headerSection}>
-            <h1 style={styles.wordTitle}>📚 Sentence Lists</h1>
-            <p style={styles.sentenceCount}>All your saved sentences</p>
+            <h1 style={styles.wordTitle}>📚 {t("sentenceLists")}</h1>
+            <p style={styles.sentenceCount}>{t("allSavedSentences")}</p>
           </div>
         )}
 
         {/* Sentences Section */}
         <div style={styles.sentencesHeaderSection}>
           <h2 style={styles.sectionTitle}>
-            {hasWordId ? "Word Sentences" : "All Sentences"}
+            {hasWordId ? t("wordSentences") : t("allSentences")}
           </h2>
           <p style={styles.sentenceCount}>
-            {sentences.length}{" "}
-            {sentences.length === 1 ? "sentence" : "sentences"} found
+            {t("sentenceCount", { count: sentences.length })}
           </p>
         </div>
 
@@ -293,11 +293,11 @@ export default function ViewSentencesPage({
               >
                 <div style={styles.sentenceHeader}>
                   <div style={styles.sentenceIndex}>{index + 1}</div>
-                  <div style={styles.sentenceText}>{sentence.sentence}</div>
+                  <div dir="auto" style={styles.sentenceText}>{sentence.sentence}</div>
                 </div>
-                <div style={styles.meaningLabel}>Translation</div>
-                <div style={styles.meaningText}>{sentence.meaning}</div>
-                <div style={styles.styleTag}>Style: {sentence.style}</div>
+                <div style={styles.meaningLabel}>{t("translation")}</div>
+                <div dir="auto" style={styles.meaningText}>{sentence.meaning}</div>
+                <div style={styles.styleTag}>{t("style")}: {sentenceStyleLabel(String(sentence.style), t)}</div>
               </div>
             ))}
           </div>
@@ -306,8 +306,8 @@ export default function ViewSentencesPage({
             <div style={{ fontSize: "48px", marginBottom: "16px" }}>📭</div>
             <p>
               {hasWordId
-                ? "No sentences found for this word. Try creating one!"
-                : "No sentences yet. Start by creating some sentences!"}
+                ? t("noSentencesForWord")
+                : t("noSentences")}
             </p>
           </div>
         )}

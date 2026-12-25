@@ -4,6 +4,7 @@ import { publicApi } from "@/lib/api";
 import { getPasswordError } from "@/lib/password";
 import PasswordChecklist from "@/app/component/PasswordChecklist";
 import React, { useState, ChangeEvent, FormEvent } from "react";
+import { useI18n } from "@/lib/i18n-client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -82,6 +83,7 @@ const styles: Record<string, React.CSSProperties> = {
 };
 
 export default function Page() {
+  const { t } = useI18n();
   const [formData, setFormData] = useState<SignUpFormData>({
     name: "",
     password: "",
@@ -106,24 +108,24 @@ export default function Page() {
   // FormEvent 타입을 명시하고 event.preventDefault()를 호출
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const passwordError = getPasswordError(formData.password);
+    const passwordError = getPasswordError(formData.password, t);
     if (passwordError) {
       alert(passwordError);
       return;
     }
     if (formData.password !== confirmPassword) {
-      alert("Passwords do not match.");
+      alert(t("passwordMismatch"));
       return;
     }
     setIsSubmitting(true);
     const signup = async () => {
       try {
         await publicApi.post(`/api/users`, formData);
-        alert("Sign up completed.");
+        alert(t("signUpDone"));
         router.push("/login");
       } catch (error) {
         console.error("Sign up error: ", error);
-        alert("Sign up failed. This username may already be taken.");
+        alert(t("signUpFailed"));
         setIsSubmitting(false);
       }
     };
@@ -132,12 +134,10 @@ export default function Page() {
 
   return (
     <div style={styles.container}>
-      <h1 style={styles.title}>Sign Up 🚀</h1>
+      <h1 style={styles.title}>{t("signUp")} 🚀</h1>
       <form onSubmit={handleSubmit} style={styles.form}>
         <div style={styles.inputGroup}>
-          <label htmlFor="username" style={styles.label}>
-            Username
-          </label>
+          <label htmlFor="username" style={styles.label}>{t("username")}</label>
           <input
             type="text"
             id="username"
@@ -147,14 +147,12 @@ export default function Page() {
             required
             autoComplete="username"
             style={styles.input}
-            placeholder="Enter your username"
+            placeholder={t("enterUsername")}
           />
         </div>
 
         <div style={styles.inputGroup}>
-          <label htmlFor="password" style={styles.label}>
-            Password
-          </label>
+          <label htmlFor="password" style={styles.label}>{t("password")}</label>
           <input
             type="password"
             id="password"
@@ -164,15 +162,13 @@ export default function Page() {
             required
             autoComplete="new-password"
             style={styles.input}
-            placeholder="Enter your password"
+            placeholder={t("enterPassword")}
           />
           <PasswordChecklist value={formData.password} />
         </div>
 
         <div style={styles.inputGroup}>
-          <label htmlFor="confirmPassword" style={styles.label}>
-            Confirm Password
-          </label>
+          <label htmlFor="confirmPassword" style={styles.label}>{t("confirmPassword")}</label>
           <input
             type="password"
             id="confirmPassword"
@@ -182,21 +178,19 @@ export default function Page() {
             required
             autoComplete="new-password"
             style={styles.input}
-            placeholder="Re-enter your password"
+            placeholder={t("reenterPassword")}
           />
         </div>
 
         <div style={styles.inputGroup}>
-          <label htmlFor="description" style={styles.label}>
-            Description (Optional)
-          </label>
+          <label htmlFor="description" style={styles.label}>{t("descriptionOptional")}</label>
           <textarea
             id="description"
             name="description"
             value={formData.description}
             onChange={handleChange}
             style={{ ...styles.input, ...styles.textarea }}
-            placeholder="Enter a brief description about yourself."
+            placeholder={t("descriptionPlaceholder")}
           />
         </div>
 
@@ -208,14 +202,12 @@ export default function Page() {
           }}
           disabled={isSubmitting}
         >
-          {isSubmitting ? "Signing up..." : "Sign Up"}
+          {isSubmitting ? t("signingUp") : t("signUp")}
         </button>
       </form>
       <p style={styles.switchLink}>
-        Already have an account?{" "}
-        <Link href="/login" style={styles.link}>
-          Log In here!
-        </Link>
+        {t("haveAccount")}{" "}
+        <Link href="/login" style={styles.link}>{t("logInHere")}</Link>
       </p>
     </div>
   );

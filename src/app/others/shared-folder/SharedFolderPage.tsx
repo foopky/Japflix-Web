@@ -8,6 +8,7 @@ import {
   WordFolder,
 } from "../../../../types/contents";
 import { api, useAccessToken } from "@/lib/api";
+import { useI18n } from "@/lib/i18n-client";
 import { useResponsiveStyles } from "@/lib/responsive";
 import { fetchWordsPage } from "@/lib/words";
 import {
@@ -24,6 +25,7 @@ export default function SharedFolderPage(props: {
   userId: string;
 }) {
   const router = useRouter();
+  const { t, locale } = useI18n();
   const searchParams = useSearchParams();
   const wordFolders = JSON.parse(searchParams.get("wordFolders") || "[]");
 
@@ -144,11 +146,11 @@ export default function SharedFolderPage(props: {
   const submitShareFolder = async (e?: FormEvent) => {
     if (e) e.preventDefault();
     if (!shareForm.name.trim()) {
-      alert("Please enter a shared folder name.");
+      alert(t("enterSharedName"));
       return;
     }
     if (!shareForm.folderId) {
-      alert("Select a folder to share.");
+      alert(t("pleaseSelectFolder"));
       return;
     }
     try {
@@ -167,10 +169,10 @@ export default function SharedFolderPage(props: {
         setSharedFolders((prev) => [resp.data, ...prev]);
       }
       setShowShareModal(false);
-      alert("Shared folder created.");
+      alert(t("sharedCreated"));
     } catch (err) {
       console.error("submitShareFolder failed:", err);
-      alert("Failed to create shared folder.");
+      alert(t("sharedCreateFailed"));
     } finally {
       setShareCreating(false);
     }
@@ -190,7 +192,7 @@ export default function SharedFolderPage(props: {
     // sharedFolder.id shape may vary; support either { folderId } or number
     const folderId = sharedFolder.id.folderId;
     if (!folderId) {
-      alert("Invalid shared folder id.");
+      alert(t("fetchWordsFailed"));
       return;
     }
     try {
@@ -198,15 +200,15 @@ export default function SharedFolderPage(props: {
       setSharedWordsFolderId(folderId);
       if (result.totalElements === 0) {
         // still show modal but inform user
-        alert("No words in this shared folder.");
+        alert(t("folderNoWords"));
       }
       setSelectedSharedFolderName(
-        sharedFolder.wordFolder?.name ?? "Shared Folder",
+        sharedFolder.wordFolder?.name ?? t("untitled"),
       );
       setShowViewSharedModal(true);
     } catch (error) {
       console.error("View shared folder words error:", error);
-      alert("Failed to load shared folder words.");
+      alert(t("fetchWordsFailed"));
     }
   };
 
@@ -221,7 +223,7 @@ export default function SharedFolderPage(props: {
       await loadSharedFolderWords(sharedWordsFolderId, target);
     } catch (error) {
       console.error("View shared folder words error:", error);
-      alert("Failed to load shared folder words.");
+      alert(t("fetchWordsFailed"));
     }
   };
 
@@ -239,19 +241,19 @@ export default function SharedFolderPage(props: {
     try {
       const response = await api.get(`/sharedFolder/${userId}`);
       if (!response?.data) {
-        alert("No shared folders found for user.");
+        alert(t("noSharedFound"));
         return;
       }
       setMySharedFolders(response.data);
     } catch (error) {
       console.error("View my shared folders error:", error);
-      alert("Failed to load my shared folders.");
+      alert(t("mySharedLoadFailed"));
     }
   };
 
   const deleteMySharedFolder = async (sharedFolderId: number) => {
     const ok = window.confirm(
-      "Are you sure you want to delete this shared folder?",
+      t("confirmDeleteShared"),
     );
     if (!ok) return;
     try {
@@ -260,10 +262,10 @@ export default function SharedFolderPage(props: {
       setSharedFolders((prev) =>
         prev.filter((sf) => sf.id.folderId !== sharedFolderId),
       );
-      alert("Shared folder deleted.");
+      alert(t("sharedDeleted"));
     } catch (error) {
       console.error("Delete shared folder error:", error);
-      alert("Failed to delete shared folder.");
+      alert(t("sharedDeleteFailed"));
     }
   };
   const openMySharedModal = async () => {
@@ -274,7 +276,7 @@ export default function SharedFolderPage(props: {
     // every call creates another folder, so never let two overlap
     if (copyingRef.current) return;
     const ok = window.confirm(
-      "Copy this shared folder and its words to my word folders?",
+      t("confirmCopy"),
     );
     if (!ok) return;
     copyingRef.current = true;
@@ -283,14 +285,14 @@ export default function SharedFolderPage(props: {
     setCopyingFolderId(folderId);
     try {
       await api.post(`/sharedFolder/${ownerId}/${folderId}/copy`);
-      alert("Folder copied to your word folders.");
+      alert(t("copied"));
       await fetchFolders();
     } catch (error) {
       console.error("Copy shared folder error:", error);
       alert(
         isAxiosError(error) && error.response?.status === 404
-          ? "This folder is no longer shared."
-          : "Failed to add shared folder to my folders.",
+          ? t("noLongerShared")
+          : t("copyFailed"),
       );
     } finally {
       copyingRef.current = false;
@@ -311,21 +313,24 @@ export default function SharedFolderPage(props: {
       return folderList;
     } catch (error) {
       console.error("Failed to fetch folders:", error);
-      alert("Failed to fetch folders.");
+      alert(t("fetchFoldersFailed"));
     }
   };
 
   // only offer languages that something in the list actually uses
   const sharedMeaningLanguages = meaningLanguagesIn(
     sharedFolders.map((sf) => sf.wordFolder ?? {}),
+    locale,
   );
+  const languageName = (code: string | null | undefined) =>
+    meaningLanguageName(code, locale) || t("notSet");
   const visibleSharedFolders = sharedFolders.filter((sf) =>
     matchesMeaningLanguage(
       sf.wordFolder?.meaningLanguage,
       sharedLanguageFilter,
     ),
   );
-  const myFolderMeaningLanguages = meaningLanguagesIn(folders);
+  const myFolderMeaningLanguages = meaningLanguagesIn(folders, locale);
   const visibleMyFolders = folders.filter((f) =>
     matchesMeaningLanguage(f.meaningLanguage, myFolderLanguageFilter),
   );
@@ -337,33 +342,29 @@ export default function SharedFolderPage(props: {
           <button
             onClick={() => router.push("/")}
             style={styles.backButton}
-            title="Back to Home"
-          >
-            ← Back
-          </button>
-          <p style={styles.kicker}>Share & Discover</p>
-          <h1 style={styles.heroTitle}>Shared Folders</h1>
-          <p style={styles.heroSub}>
-            Share your wordbooks or bring folders from other users to study.
-          </p>
+            title={t("back")}
+          >{t("back")}</button>
+          <p style={styles.kicker}>{t("sharedKicker")}</p>
+          <h1 style={styles.heroTitle}>{t("sharedFolders")}</h1>
+          <p style={styles.heroSub}>{t("sharedSub")}</p>
         </div>
         <div style={styles.heroActions}>
           <button
             onClick={openShareModal}
-            title="Create Shared Folder"
+            title={t("createShared")}
             style={{
               ...styles.button,
               ...styles.addButton,
               ...styles.primaryAction,
             }}
           >
-            ➕ Create Shared Folder
+            ➕ {t("createShared")}
           </button>
           <button
             onClick={openMySharedModal}
             style={{ ...styles.button, ...styles.secondaryAction }}
           >
-            📁 My Shared Folders
+            📁 {t("myShared")}
           </button>
         </div>
       </div>
@@ -371,18 +372,18 @@ export default function SharedFolderPage(props: {
       <section style={styles.sharedFolderSection}>
         <div style={styles.sectionHeader}>
           <div>
-            <h2 style={styles.sectionTitle}>Community Shared Folders</h2>
-            <p style={styles.sectionSub}>Most recently shared folders.</p>
+            <h2 style={styles.sectionTitle}>{t("communityShared")}</h2>
+            <p style={styles.sectionSub}>{t("communitySub")}</p>
           </div>
           {sharedMeaningLanguages.length > 0 && (
             <label style={styles.filterLabel}>
-              <span>Meaning language</span>
+              <span>{t("meaningLanguage")}</span>
               <select
                 value={sharedLanguageFilter}
                 onChange={(e) => setSharedLanguageFilter(e.target.value)}
                 style={{ ...styles.select, marginTop: 0 }}
               >
-                <option value="">All languages</option>
+                <option value="">{t("allLanguages")}</option>
                 {sharedMeaningLanguages.map((lang) => (
                   <option key={lang.code} value={lang.code}>
                     {lang.name}
@@ -395,14 +396,15 @@ export default function SharedFolderPage(props: {
         {sharedFolders.length === 0 && (
           <div style={styles.emptyState}>
             <div style={{ fontSize: 40, marginBottom: 8 }}>📂</div>
-            No shared folders have been posted yet. Be the first to share one!
+            {t("noShared")}
           </div>
         )}
         {sharedFolders.length > 0 && visibleSharedFolders.length === 0 && (
           <div style={styles.emptyState}>
             <div style={{ fontSize: 40, marginBottom: 8 }}>🔍</div>
-            No shared folders with meanings in{" "}
-            {meaningLanguageName(sharedLanguageFilter)} yet.
+            {t("noSharedInLanguage", {
+              language: languageName(sharedLanguageFilter),
+            })}
           </div>
         )}
         <div style={styles.folderList}>
@@ -418,14 +420,14 @@ export default function SharedFolderPage(props: {
                 {folder.wordFolder?.name ?? folder.wordFolder.name}
               </h3>
               <p style={styles.folderInfo}>
-                Meaning ·{" "}
-                {meaningLanguageName(folder.wordFolder?.meaningLanguage)}
+                {t("meaning")} ·{" "}
+                {languageName(folder.wordFolder?.meaningLanguage)}
               </p>
               <p style={styles.folderInfo}>
-                Author · {folder.user?.name ?? "unknown"}
+                {t("author")} · {folder.user?.name ?? t("unknown")}
               </p>
-              <p style={styles.folderInfo}>Created · {folder.createDate}</p>
-              <p style={styles.folderInfo}>Likes · {folder.likes}</p>
+              <p style={styles.folderInfo}>{t("createdAt")} · {folder.createDate}</p>
+              <p style={styles.folderInfo}>{t("likes")} · {folder.likes}</p>
               <div style={styles.cardActions}>
                 <button
                   onClick={() => viewSharedFolderWords(folder)}
@@ -434,9 +436,7 @@ export default function SharedFolderPage(props: {
                     ...styles.secondaryAction,
                     flex: 1,
                   }}
-                >
-                  View
-                </button>
+                >{t("view")}</button>
                 <button
                   onClick={() => addSharedFolderToMyFolders(folder)}
                   disabled={copyingFolderId !== null}
@@ -449,7 +449,7 @@ export default function SharedFolderPage(props: {
                       : {}),
                   }}
                 >
-                  {copyingFolderId === folder.id.folderId ? "Adding…" : "Add"}
+                  {copyingFolderId === folder.id.folderId ? t("adding") : t("add")}
                 </button>
               </div>
             </div>
@@ -470,15 +470,13 @@ export default function SharedFolderPage(props: {
             }}
           >
             <div style={styles.modalHeader}>
-              <h3>Share Folder?</h3>
+              <h3>{t("shareTitle")}</h3>
             </div>
             <form onSubmit={submitShareFolder}>
               <div style={{ ...styles.modalBody, gridTemplateColumns: "1fr" }}>
                 {myFolderMeaningLanguages.length > 0 && (
                   <div style={styles.label}>
-                    <span style={{ fontWeight: "bold", marginBottom: 6 }}>
-                      Filter My Folders by Meaning Language
-                    </span>
+                    <span style={{ fontWeight: "bold", marginBottom: 6 }}>{t("filterMyFolders")}</span>
                     <select
                       value={myFolderLanguageFilter}
                       onChange={(e) =>
@@ -486,7 +484,7 @@ export default function SharedFolderPage(props: {
                       }
                       style={styles.select}
                     >
-                      <option value="">All languages</option>
+                      <option value="">{t("allLanguages")}</option>
                       {myFolderMeaningLanguages.map((lang) => (
                         <option key={lang.code} value={lang.code}>
                           {lang.name}
@@ -496,9 +494,7 @@ export default function SharedFolderPage(props: {
                   </div>
                 )}
                 <div style={styles.label}>
-                  <span style={{ fontWeight: "bold", marginBottom: 6 }}>
-                    Select Folder to Share
-                  </span>
+                  <span style={{ fontWeight: "bold", marginBottom: 6 }}>{t("selectFolderToShare")}</span>
                   <select
                     value={shareForm.folderId ?? ""}
                     onChange={(e) =>
@@ -506,34 +502,28 @@ export default function SharedFolderPage(props: {
                     }
                     style={styles.select}
                   >
-                    <option value="" disabled>
-                      Select a folder
-                    </option>
+                    <option value="" disabled>{t("selectFolder")}</option>
                     {visibleMyFolders.map((folder) => (
                       <option key={folder.id} value={folder.id}>
                         {folder.name} · {folder.language}
-                        {meaningLanguageSuffix(folder.meaningLanguage, " → ")}
+                        {meaningLanguageSuffix(folder.meaningLanguage, locale, " → ")}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div style={styles.label}>
-                  <span style={{ fontWeight: "bold", marginBottom: 6 }}>
-                    Name
-                  </span>
+                  <span style={{ fontWeight: "bold", marginBottom: 6 }}>{t("name")}</span>
                   <input
                     value={shareForm.name}
                     onChange={(e) =>
                       handleShareFormChange("name", e.target.value)
                     }
-                    placeholder="Shared Folder Name"
+                    placeholder={t("sharedNamePlaceholder")}
                     style={styles.input}
                   />
                 </div>
                 <div style={styles.label}>
-                  <span style={{ fontWeight: "bold", marginBottom: 6 }}>
-                    Language
-                  </span>
+                  <span style={{ fontWeight: "bold", marginBottom: 6 }}>{t("language")}</span>
                   <div style={{ ...styles.input, backgroundColor: "#f8fafc" }}>
                     {shareForm.language}
                   </div>
@@ -541,11 +531,9 @@ export default function SharedFolderPage(props: {
                 <div style={styles.label}>
                   {/* set when the folder was created — shown so the sharer can
                       see which audience will find it */}
-                  <span style={{ fontWeight: "bold", marginBottom: 6 }}>
-                    Meaning Language
-                  </span>
+                  <span style={{ fontWeight: "bold", marginBottom: 6 }}>{t("meaningLanguage")}</span>
                   <div style={{ ...styles.input, backgroundColor: "#f8fafc" }}>
-                    {meaningLanguageName(shareForm.meaningLanguage)}
+                    {languageName(shareForm.meaningLanguage)}
                   </div>
                 </div>
               </div>
@@ -555,15 +543,13 @@ export default function SharedFolderPage(props: {
                   onClick={() => setShowShareModal(false)}
                   style={styles.button}
                   disabled={shareCreating}
-                >
-                  Cancel
-                </button>
+                >{t("cancel")}</button>
                 <button
                   type="submit"
                   style={{ ...styles.button, ...styles.addButton }}
                   disabled={shareCreating}
                 >
-                  {shareCreating ? "Creating..." : "Create Shared Folder"}
+                  {shareCreating ? t("creating") : t("createShared")}
                 </button>
               </div>
             </form>
@@ -581,13 +567,13 @@ export default function SharedFolderPage(props: {
             }}
           >
             <div style={styles.modalHeader}>
-              <h3>{selectedSharedFolderName ?? "Shared Folder"} - Words</h3>
+              <h3>{t("sharedWordsTitle", {
+                  name: selectedSharedFolderName ?? t("untitled"),
+                })}</h3>
             </div>
             <div style={{ padding: 12 }}>
               {shareFolderWords.length === 0 ? (
-                <div style={{ padding: 20, color: "#666" }}>
-                  No words in this folder.
-                </div>
+                <div style={{ padding: 20, color: "#666" }}>{t("folderNoWords")}</div>
               ) : (
                 <div
                   style={{ maxHeight: 360, overflowY: "auto", overflowX: "auto" }}
@@ -601,14 +587,10 @@ export default function SharedFolderPage(props: {
                   >
                     <thead>
                       <tr style={{ backgroundColor: "#f4f4f4" }}>
-                        <th style={{ padding: 8, textAlign: "left" }}>Word</th>
-                        <th style={{ padding: 8, textAlign: "left" }}>
-                          Meaning
-                        </th>
-                        <th style={{ padding: 8, textAlign: "left" }}>POS</th>
-                        <th style={{ padding: 8, textAlign: "left" }}>
-                          Pronunciation
-                        </th>
+                        <th style={{ padding: 8, textAlign: "start" }}>{t("word")}</th>
+                        <th style={{ padding: 8, textAlign: "start" }}>{t("meaning")}</th>
+                        <th style={{ padding: 8, textAlign: "start" }}>{t("pos")}</th>
+                        <th style={{ padding: 8, textAlign: "start" }}>{t("pronunciation")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -633,30 +615,27 @@ export default function SharedFolderPage(props: {
                     style={styles.button}
                     disabled={sharedWordsPage <= 1}
                     onClick={() => changeSharedWordsPage(sharedWordsPage - 1)}
-                  >
-                    ‹ Prev
-                  </button>
+                  >{t("prev")}</button>
                   <span style={styles.modalPagerLabel}>
-                    {sharedWordsPage} / {sharedWordsTotalPages} ·{" "}
-                    {sharedWordsTotal} words
+                    {t("pageInfo", {
+                      page: sharedWordsPage,
+                      pages: sharedWordsTotalPages,
+                      count: sharedWordsTotal,
+                    })}
                   </span>
                   <button
                     type="button"
                     style={styles.button}
                     disabled={sharedWordsPage >= sharedWordsTotalPages}
                     onClick={() => changeSharedWordsPage(sharedWordsPage + 1)}
-                  >
-                    Next ›
-                  </button>
+                  >{t("next")}</button>
                 </div>
               )}
               <button
                 type="button"
                 onClick={closeSharedWordsModal}
                 style={styles.button}
-              >
-                Close
-              </button>
+              >{t("close")}</button>
             </div>
           </div>
         </div>
@@ -675,13 +654,11 @@ export default function SharedFolderPage(props: {
             }}
           >
             <div style={styles.modalHeader}>
-              <h3>My Shared Folders</h3>
+              <h3>{t("myShared")}</h3>
             </div>
             <div style={{ padding: 12 }}>
               {mySharedFolders.length === 0 ? (
-                <div style={{ padding: 12, color: "#666" }}>
-                  No shared folders found.
-                </div>
+                <div style={{ padding: 12, color: "#666" }}>{t("noSharedFound")}</div>
               ) : (
                 <div style={{ display: "grid", gap: 10 }}>
                   {mySharedFolders.map((sf: SharedFolder) => {
@@ -689,22 +666,18 @@ export default function SharedFolderPage(props: {
                     return (
                       <div key={sid} style={styles.folderCard}>
                         <h4 style={{ margin: 0 }}>
-                          {sf.wordFolder?.name ??
-                            sf.wordFolder?.name ??
-                            "Untitled"}
+                          {sf.wordFolder?.name ?? t("untitled")}
                         </h4>
                         <p style={styles.folderInfo}>
-                          Meaning ·{" "}
-                          {meaningLanguageName(sf.wordFolder?.meaningLanguage)}
+                          {t("meaning")} ·{" "}
+                          {languageName(sf.wordFolder?.meaningLanguage)}
                         </p>
 
                         <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
                           <button
                             onClick={() => deleteMySharedFolder(Number(sid))}
                             style={{ ...styles.button, ...styles.deleteButton }}
-                          >
-                            Delete
-                          </button>
+                          >{t("delete")}</button>
                         </div>
                       </div>
                     );
@@ -717,9 +690,7 @@ export default function SharedFolderPage(props: {
                 type="button"
                 onClick={() => setShowMySharedModal(false)}
                 style={styles.button}
-              >
-                Close
-              </button>
+              >{t("close")}</button>
             </div>
           </div>
         </div>
@@ -883,7 +854,7 @@ const baseStyles: Record<string, React.CSSProperties> = {
   folderBadge: {
     position: "absolute",
     top: 12,
-    right: 12,
+    insetInlineEnd: 12,
     background: "#0ea5e9",
     border: "1px solid #0284c7",
     padding: "4px 10px",
@@ -950,7 +921,7 @@ const baseStyles: Record<string, React.CSSProperties> = {
     borderTop: "1px solid #e2e8f0",
   },
   modalPager: {
-    marginRight: "auto",
+    marginInlineEnd: "auto",
     display: "flex",
     alignItems: "center",
     gap: 10,
@@ -1026,7 +997,7 @@ const mobileStyles: Record<string, React.CSSProperties> = {
   modalFooter: { flexWrap: "wrap" },
   // the pager takes the whole first row instead of squeezing Close off the edge
   modalPager: {
-    marginRight: 0,
+    marginInlineEnd: 0,
     width: "100%",
     justifyContent: "space-between",
     flexWrap: "wrap",

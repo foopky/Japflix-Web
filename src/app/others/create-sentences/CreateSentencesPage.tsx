@@ -1,6 +1,9 @@
 "use client";
 import { api, useAccessToken } from "@/lib/api";
+import type { Translate } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18n-client";
 import { useIsMobile } from "@/lib/responsive";
+import { SENTENCE_STYLES } from "@/lib/sentences";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { isAxiosError } from "axios";
@@ -17,15 +20,15 @@ interface SentenceResponse {
   meaning: string;
 }
 
-function sentenceErrorMessage(error: unknown): string {
+function sentenceErrorMessage(error: unknown, t: Translate): string {
   const status = isAxiosError(error) ? error.response?.status : undefined;
   if (status === 400) {
-    return "Please check your input: the word can be up to 100 characters and the language up to 50.";
+    return t("sentenceBadInput");
   }
   if (status === 429) {
-    return "Too many requests. Please try again in a moment.";
+    return t("sentenceRateLimited");
   }
-  return "Error fetching sentences.";
+  return t("fetchSentencesFailed");
 }
 
 export default function CreateSentencesPage({
@@ -36,6 +39,7 @@ export default function CreateSentencesPage({
 }: CreateSentencesPageProps) {
   useAccessToken(authToken);
   const router = useRouter();
+  const { t } = useI18n();
   const isMobile = useIsMobile();
   const [sentences, setSentences] = useState<SentenceResponse[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -68,7 +72,7 @@ export default function CreateSentencesPage({
       setSentences(response.data);
     } catch (error) {
       console.error("Failed to create sentences:", error);
-      alert(sentenceErrorMessage(error));
+      alert(sentenceErrorMessage(error, t));
     } finally {
       setIsLoading(false);
     }
@@ -90,10 +94,10 @@ export default function CreateSentencesPage({
         style: data.style,
         meaning: res.meaning,
       });
-      alert("Sentence saved successfully.");
+      alert(t("sentenceSaved"));
       setSavedIndices(new Set([...savedIndices, index]));
     } catch (error) {
-      alert("Error saving sentence.");
+      alert(t("sentenceSaveFailed"));
     } finally {
       setSavingIndex(null);
     }
@@ -276,7 +280,7 @@ export default function CreateSentencesPage({
     },
     sentenceCard: {
       background: "linear-gradient(135deg, #f0f4ff 0%, #e0e7ff 100%)",
-      borderLeft: "4px solid #667eea",
+      borderInlineStart: "4px solid #667eea",
       padding: "16px",
       borderRadius: "6px",
       marginBottom: "12px",
@@ -317,7 +321,7 @@ export default function CreateSentencesPage({
       lineHeight: "1.6",
       fontStyle: "italic",
       // the indent costs too much of a narrow screen to be worth keeping
-      marginLeft: isMobile ? 0 : "40px",
+      marginInlineStart: isMobile ? 0 : "40px",
     },
     buttonContainer: {
       display: "flex",
@@ -397,26 +401,22 @@ export default function CreateSentencesPage({
           onMouseLeave={(e) => {
             e.currentTarget.style.background = "#f8fafc";
           }}
-        >
-          ← Back
-        </button>
+        >{t("back")}</button>
 
         {/* Header */}
         <div style={styles.header}>
-          <h1 style={styles.title}>Create Sentences</h1>
-          <p style={styles.subtitle}>
-            Enter a word and generate example sentences
-          </p>
+          <h1 style={styles.title}>{t("createSentences")}</h1>
+          <p style={styles.subtitle}>{t("createSentencesSub")}</p>
         </div>
 
         {/* Input Section */}
         <div style={styles.inputSection}>
           {/* Word Input */}
           <div style={styles.formGroup}>
-            <label style={styles.label}>Word *</label>
+            <label style={styles.label}>{t("word")} *</label>
             <input
               type="text"
-              placeholder="You should choose a word priviously from your word list."
+              placeholder={t("wordPlaceholder")}
               value={data.word}
               onChange={(e) =>
                 setData({
@@ -434,10 +434,10 @@ export default function CreateSentencesPage({
 
           {/* Language Input */}
           <div style={styles.formGroup}>
-            <label style={styles.label}>Langauge to translate *</label>
+            <label style={styles.label}>{t("translateLanguage")} *</label>
             <input
               type="text"
-              placeholder="e.g., English, Korean, Spanish"
+              placeholder={t("translateLanguagePlaceholder")}
               maxLength={50}
               value={data.language}
               onChange={(e) =>
@@ -458,68 +458,31 @@ export default function CreateSentencesPage({
 
           {/* Style Buttons */}
           <div style={styles.formGroup}>
-            <label style={styles.label}>Style</label>
+            <label style={styles.label}>{t("style")}</label>
             <div style={styles.styleButtonsContainer}>
-              <button
-                onClick={() => handleStyleClick("Formal")}
-                style={
-                  data.style === "Formal"
-                    ? styles.styleButtonActive
-                    : styles.styleButton
-                }
-                onMouseEnter={(e) => {
-                  if (data.style !== "Formal") {
-                    e.currentTarget.style.background = "#f3f4f6";
+              {SENTENCE_STYLES.map(({ value, labelKey }) => (
+                <button
+                  key={value}
+                  onClick={() => handleStyleClick(value)}
+                  style={
+                    data.style === value
+                      ? styles.styleButtonActive
+                      : styles.styleButton
                   }
-                }}
-                onMouseLeave={(e) => {
-                  if (data.style !== "Formal") {
-                    e.currentTarget.style.background = "#ffffff";
-                  }
-                }}
-              >
-                Formal
-              </button>
-              <button
-                onClick={() => handleStyleClick("Casual")}
-                style={
-                  data.style === "Casual"
-                    ? styles.styleButtonActive
-                    : styles.styleButton
-                }
-                onMouseEnter={(e) => {
-                  if (data.style !== "Casual") {
-                    e.currentTarget.style.background = "#f3f4f6";
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  if (data.style !== "Casual") {
-                    e.currentTarget.style.background = "#ffffff";
-                  }
-                }}
-              >
-                Casual
-              </button>
-              <button
-                onClick={() => handleStyleClick("Friendly")}
-                style={
-                  data.style === "Friendly"
-                    ? styles.styleButtonActive
-                    : styles.styleButton
-                }
-                onMouseEnter={(e) => {
-                  if (data.style !== "Friendly") {
-                    e.currentTarget.style.background = "#f3f4f6";
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  if (data.style !== "Friendly") {
-                    e.currentTarget.style.background = "#ffffff";
-                  }
-                }}
-              >
-                Friendly
-              </button>
+                  onMouseEnter={(e) => {
+                    if (data.style !== value) {
+                      e.currentTarget.style.background = "#f3f4f6";
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (data.style !== value) {
+                      e.currentTarget.style.background = "#ffffff";
+                    }
+                  }}
+                >
+                  {t(labelKey)}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -551,10 +514,10 @@ export default function CreateSentencesPage({
             {isLoading ? (
               <>
                 <div style={styles.spinner}></div>
-                Loading...
+                {t("loading")}
               </>
             ) : (
-              "Create Sentences"
+              t("createSentences")
             )}
           </button>
         </div>
@@ -562,7 +525,7 @@ export default function CreateSentencesPage({
         {/* Results Section */}
         {sentences.length > 0 && (
           <div style={styles.resultsSection}>
-            <h2 style={styles.resultsTitle}>Generated Sentences</h2>
+            <h2 style={styles.resultsTitle}>{t("generatedSentences")}</h2>
             <div>
               {sentences.map((sentence, index) => {
                 const isSaved = savedIndices.has(index);
@@ -585,9 +548,9 @@ export default function CreateSentencesPage({
                     <div style={styles.sentenceContent}>
                       <div style={styles.sentenceHeader}>
                         <div style={styles.sentenceNumber}>{index + 1}</div>
-                        <p style={styles.sentenceText}>{sentence.sentence}</p>
+                        <p dir="auto" style={styles.sentenceText}>{sentence.sentence}</p>
                       </div>
-                      <p style={styles.meaningText}>{sentence.meaning}</p>
+                      <p dir="auto" style={styles.meaningText}>{sentence.meaning}</p>
                       <div style={styles.buttonContainer}>
                         <button
                           onClick={() => saveSentenceClick(sentence, index)}
@@ -617,12 +580,12 @@ export default function CreateSentencesPage({
                           {isSaving ? (
                             <>
                               <div style={styles.smallSpinner}></div>
-                              Saving...
+                              {t("saving")}
                             </>
                           ) : isSaved ? (
-                            <>✓ Saved</>
+                            <>✓ {t("saved")}</>
                           ) : (
-                            <>💾 Save Sentence</>
+                            <>💾 {t("saveSentence")}</>
                           )}
                         </button>
                       </div>
