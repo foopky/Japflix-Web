@@ -3,6 +3,7 @@
 import axios from "axios";
 import { publicApi, setAccessToken } from "@/lib/api";
 import React, { useState, ChangeEvent, FormEvent } from "react";
+import { useI18n } from "@/lib/i18n-client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -85,6 +86,7 @@ const styles: Record<string, React.CSSProperties> = {
 };
 
 export default function LoginPage() {
+  const { t } = useI18n();
   const [formData, setFormData] = useState<LoginFormData>({
     username: "",
     password: "",
@@ -112,7 +114,7 @@ export default function LoginPage() {
         return response.data;
       } catch (error) {
         console.error("Login error: ", error);
-        alert("Login failed. Please check your credentials.");
+        alert(t("loginFailed"));
       }
     };
     const handleLoginSuccess = async (responseData: ResponseData) => {
@@ -145,12 +147,10 @@ export default function LoginPage() {
 
   return (
     <div style={styles.container}>
-      <h1 style={styles.title}>Login 🔐</h1>
+      <h1 style={styles.title}>{t("login")} 🔐</h1>
       <form onSubmit={handleSubmit} style={styles.form}>
         <div style={styles.inputGroup}>
-          <label htmlFor="username" style={styles.label}>
-            Username
-          </label>
+          <label htmlFor="username" style={styles.label}>{t("username")}</label>
           <input
             type="text"
             id="username"
@@ -160,14 +160,12 @@ export default function LoginPage() {
             required
             autoComplete="username"
             style={styles.input}
-            placeholder="Type your username"
+            placeholder={t("enterUsername")}
           />
         </div>
 
         <div style={styles.inputGroup}>
-          <label htmlFor="password" style={styles.label}>
-            Password
-          </label>
+          <label htmlFor="password" style={styles.label}>{t("password")}</label>
           <input
             type="password"
             id="password"
@@ -177,7 +175,7 @@ export default function LoginPage() {
             required
             autoComplete="current-password"
             style={styles.input}
-            placeholder="Type your password"
+            placeholder={t("enterPassword")}
           />
         </div>
 
@@ -189,14 +187,12 @@ export default function LoginPage() {
           }}
           disabled={isSubmitting}
         >
-          {isSubmitting ? "Logging in..." : "Login"}
+          {isSubmitting ? t("loggingIn") : t("login")}
         </button>
       </form>
       <p style={styles.switchLink}>
-        Don&apos;t have an account yet?{" "}
-        <Link href="/signup" style={styles.link}>
-          Sign up here!
-        </Link>
+        {t("noAccount")}{" "}
+        <Link href="/signup" style={styles.link}>{t("signUpHere")}</Link>
       </p>
     </div>
   );

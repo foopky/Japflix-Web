@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import type { MessageKey } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18n-client";
 import { useResponsiveStyles } from "@/lib/responsive";
 
 export const GUIDE_STORAGE_KEY = "vocab_guide_seen_v1";
@@ -25,66 +27,44 @@ export const markGuideAsSeen = () => {
 
 interface GuideStep {
   icon: string;
-  title: string;
-  lines: string[];
+  title: MessageKey;
+  lines: MessageKey[];
 }
 
 const STEPS: GuideStep[] = [
   {
     icon: "👋",
-    title: "Welcome to Japflix Voca",
-    lines: [
-      "Build your own wordbook, generate example sentences for each word, and test yourself whenever you like.",
-      "A directory named (Default) has already been created for you, so you can start adding words right away.",
-      "This guide only takes a few seconds — you can reopen it any time from the menu.",
-    ],
+    title: "guide1Title",
+    lines: ["guide1A", "guide1B", "guide1C"],
   },
   {
     icon: "📁",
-    title: "Organize with directories",
-    lines: [
-      "Create Directory makes a new folder — one per language or topic works well.",
-      "Use the Show folder selector to switch between directories.",
-      "Deleting a directory asks you to type its name, because words saved only there are deleted with it.",
-    ],
+    title: "guide2Title",
+    lines: ["guide2A", "guide2B", "guide2C"],
   },
   {
     icon: "➕",
-    title: "Add words",
-    lines: [
-      "Add Word opens a form: pick the target directory, then fill in the word and its meaning.",
-      "Kundoku, Ondoku and Pronunciation are optional — they are mainly useful for Japanese.",
-      "Tick the Learned checkbox in the table to track your progress, or select rows and press Delete Word.",
-    ],
+    title: "guide3Title",
+    lines: ["guide3A", "guide3B", "guide3C"],
   },
   {
     icon: "✍️",
-    title: "Create example sentences",
-    lines: [
-      "The + button on a row generates example sentences for that word.",
-      "Choose the language to translate into and a tone — Formal, Casual or Friendly — then save the sentences you want to keep.",
-      "📄 shows the sentences saved for one word; Sentence Lists in the menu shows all of them.",
-    ],
+    title: "guide4Title",
+    lines: ["guide4A", "guide4B", "guide4C"],
   },
   {
     icon: "🎯",
-    title: "Test yourself",
-    lines: [
-      "Open the menu and choose Test.",
-      "Pick a directory, choose multiple choice or free text, then set how many questions and how long you get.",
-      "After finishing you can save the result and review it later from the same screen.",
-    ],
+    title: "guide5Title",
+    lines: ["guide5A", "guide5B", "guide5C"],
   },
   {
     icon: "🌐",
-    title: "Share and settings",
-    lines: [
-      "Shared folder lets you publish one of your directories, or copy another user's directory into your own.",
-      "Settings holds your profile, logout and account deletion.",
-      "Need this guide again? Menu → How to use.",
-    ],
+    title: "guide6Title",
+    lines: ["guide6A", "guide6B", "guide6C"],
   },
 ];
+
+
 
 export default function OnboardingGuide({
   open,
@@ -93,6 +73,7 @@ export default function OnboardingGuide({
   open: boolean;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const [stepIndex, setStepIndex] = useState(0);
   const styles = useResponsiveStyles(baseStyles, mobileStyles);
 
@@ -125,7 +106,7 @@ export default function OnboardingGuide({
       onMouseDown={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="How to use this app"
+      aria-label={t("howToUse")}
     >
       <div style={styles.modal} onMouseDown={(e) => e.stopPropagation()}>
         <div style={styles.header}>
@@ -136,19 +117,19 @@ export default function OnboardingGuide({
             type="button"
             onClick={onClose}
             style={styles.skipButton}
-            aria-label="Close guide"
+            aria-label={t("close")}
           >
-            Skip ✕
+            {t("guideSkip")}
           </button>
         </div>
 
         <div style={styles.body}>
           <div style={styles.icon}>{step.icon}</div>
-          <h2 style={styles.title}>{step.title}</h2>
+          <h2 style={styles.title}>{t(step.title)}</h2>
           <ul style={styles.list}>
             {step.lines.map((line) => (
               <li key={line} style={styles.listItem}>
-                {line}
+                {t(line)}
               </li>
             ))}
           </ul>
@@ -160,7 +141,7 @@ export default function OnboardingGuide({
               key={s.title}
               type="button"
               onClick={() => setStepIndex(i)}
-              aria-label={`Go to step ${i + 1}`}
+              aria-label={t("guideStep", { step: i + 1 })}
               style={{
                 ...styles.dot,
                 ...(i === stepIndex ? styles.dotActive : {}),
@@ -179,7 +160,7 @@ export default function OnboardingGuide({
               visibility: isFirst ? "hidden" : "visible",
             }}
           >
-            ← Back
+            {t("back")}
           </button>
           <button
             type="button"
@@ -188,7 +169,7 @@ export default function OnboardingGuide({
             }
             style={{ ...styles.button, ...styles.primaryButton }}
           >
-            {isLast ? "Get started 🚀" : "Next →"}
+            {isLast ? t("guideStart") : t("nextStep")}
           </button>
         </div>
       </div>
@@ -263,7 +244,7 @@ const baseStyles: Record<string, React.CSSProperties> = {
     display: "flex",
     flexDirection: "column",
     gap: 10,
-    textAlign: "left",
+    textAlign: "start",
   },
   listItem: {
     fontSize: 14.5,

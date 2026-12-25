@@ -3,7 +3,9 @@
 import { FormEvent, useEffect, useState } from "react";
 import axios from "axios";
 import { api, useAccessToken } from "@/lib/api";
-import { getPasswordError, PASSWORD_MIN_LENGTH } from "@/lib/password";
+import { getPasswordError } from "@/lib/password";
+import { useI18n } from "@/lib/i18n-client";
+import LanguageSelect from "@/app/component/LanguageSelect";
 import PasswordChecklist from "@/app/component/PasswordChecklist";
 import { useRouter } from "next/navigation";
 
@@ -26,6 +28,7 @@ export default function SettingsPageClient({
 }) {
   useAccessToken(authToken);
   const router = useRouter();
+  const { t } = useI18n();
   const [user, setUser] = useState<User | null>(null);
   const [description, setDescription] = useState("");
   const [passwords, setPasswords] = useState(EMPTY_PASSWORDS);
@@ -47,7 +50,7 @@ export default function SettingsPageClient({
       }
     } catch (error) {
       console.error("Failed to fetch user data:", error);
-      alert("Failed to load user information.");
+      alert(t("loadUserFailed"));
     } finally {
       setIsLoading(false);
     }
@@ -66,7 +69,7 @@ export default function SettingsPageClient({
 
   const handleDeleteAccount = async () => {
     const confirmed = window.confirm(
-      "Are you sure you want to delete your account? This action cannot be undone.",
+      t("confirmDeleteAccount"),
     );
     if (!confirmed) return;
 
@@ -74,7 +77,7 @@ export default function SettingsPageClient({
       await api.delete(`/api/users/${userId}`);
     } catch (error) {
       console.error("Failed to delete account:", error);
-      alert("Failed to delete account. Please try again.");
+      alert(t("deleteAccountFailed"));
       return;
     }
 
@@ -90,7 +93,7 @@ export default function SettingsPageClient({
 
     if (stillExists) {
       alert(
-        "Account deletion did not go through. Your account is still active — please contact support.",
+        t("deleteAccountNotDone"),
       );
       return;
     }
@@ -101,7 +104,7 @@ export default function SettingsPageClient({
     } catch (clearError) {
       console.error("Failed to clear session cookies:", clearError);
     }
-    alert("Account deleted successfully.");
+    alert(t("accountDeleted"));
     router.push("/login");
     router.refresh();
   };
@@ -126,26 +129,26 @@ export default function SettingsPageClient({
     );
 
     if (!descriptionChanged && !wantsPasswordChange) {
-      setNotice("Nothing to save.");
+      setNotice(t("nothingToSave"));
       return;
     }
 
     if (wantsPasswordChange) {
       if (!passwords.current) {
-        setError("Enter your current password to change it.");
+        setError(t("needCurrentPassword"));
         return;
       }
-      const passwordError = getPasswordError(passwords.next);
+      const passwordError = getPasswordError(passwords.next, t);
       if (passwordError) {
         setError(passwordError);
         return;
       }
       if (passwords.next !== passwords.confirm) {
-        setError("New passwords do not match.");
+        setError(t("passwordMismatch"));
         return;
       }
       if (passwords.next === passwords.current) {
-        setError("New password must be different from the current one.");
+        setError(t("passwordSame"));
         return;
       }
     }
@@ -177,13 +180,13 @@ export default function SettingsPageClient({
         } catch (clearError) {
           console.error("Failed to clear session cookies:", clearError);
         }
-        alert("Password changed. Please log in again.");
+        alert(t("passwordChanged"));
         router.push("/login");
         router.refresh();
         return;
       }
 
-      setNotice("Saved.");
+      setNotice(t("saved"));
     } catch (err) {
       console.error("Failed to save settings:", err);
       // The password route reports a wrong current password as 400, not 401 —
@@ -194,9 +197,9 @@ export default function SettingsPageClient({
         err.response?.status === 400 &&
         err.response.data?.error === "INVALID_PASSWORD"
       ) {
-        setError("Current password is incorrect.");
+        setError(t("wrongPassword"));
       } else {
-        setError("Failed to save changes. Please try again.");
+        setError(t("saveFailed"));
       }
     } finally {
       setIsSaving(false);
@@ -206,7 +209,7 @@ export default function SettingsPageClient({
   if (isLoading) {
     return (
       <div style={styles.container}>
-        <p style={{ textAlign: "center", color: "#666" }}>Loading...</p>
+        <p style={{ textAlign: "center", color: "#666" }}>{t("loading")}</p>
       </div>
     );
   }
@@ -214,9 +217,7 @@ export default function SettingsPageClient({
   if (!user) {
     return (
       <div style={styles.container}>
-        <p style={{ textAlign: "center", color: "#d32f2f" }}>
-          Failed to load user information.
-        </p>
+        <p style={{ textAlign: "center", color: "#d32f2f" }}>{t("loadUserFailed")}</p>
       </div>
     );
   }
@@ -229,25 +230,21 @@ export default function SettingsPageClient({
     <div style={styles.container}>
       <div style={styles.content}>
         <div style={styles.headerRow}>
-          <h1 style={styles.title}>Settings</h1>
+          <h1 style={styles.title}>{t("settings")}</h1>
           <button
             type="button"
             onClick={() => router.push("/")}
             style={styles.backButton}
-          >
-            ← Back
-          </button>
+          >{t("back")}</button>
         </div>
 
         {/* Profile + credentials, saved together */}
         <section style={styles.section}>
-          <h2 style={styles.sectionTitle}>Profile & Account</h2>
+          <h2 style={styles.sectionTitle}>{t("profileAccount")}</h2>
 
           <form onSubmit={handleSubmit}>
             <div style={styles.infoBlock}>
-              <label htmlFor="username" style={styles.label}>
-                Username
-              </label>
+              <label htmlFor="username" style={styles.label}>{t("username")}</label>
               {/* Read-only, but a real input so password managers can tie the
                   credential below to an account. */}
               <input
@@ -259,19 +256,17 @@ export default function SettingsPageClient({
                 autoComplete="username"
                 style={{ ...styles.input, ...styles.readOnlyInput }}
               />
-              <p style={styles.hint}>Your username cannot be changed.</p>
+              <p style={styles.hint}>{t("usernameFixed")}</p>
             </div>
 
             <div style={styles.infoBlock}>
-              <label htmlFor="description" style={styles.label}>
-                Description
-              </label>
+              <label htmlFor="description" style={styles.label}>{t("description")}</label>
               <textarea
                 id="description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 style={styles.textarea}
-                placeholder="Enter your description"
+                placeholder={t("descriptionPlaceholder")}
                 maxLength={200}
                 disabled={isSaving}
               />
@@ -279,15 +274,11 @@ export default function SettingsPageClient({
             </div>
 
             <div style={styles.divider} />
-            <h3 style={styles.subTitle}>Change Password</h3>
-            <p style={styles.hint}>
-              Leave these blank to keep your current password.
-            </p>
+            <h3 style={styles.subTitle}>{t("changePassword")}</h3>
+            <p style={styles.hint}>{t("passwordBlankHint")}</p>
 
             <div style={styles.infoBlock}>
-              <label htmlFor="currentPassword" style={styles.label}>
-                Current Password
-              </label>
+              <label htmlFor="currentPassword" style={styles.label}>{t("currentPassword")}</label>
               <input
                 type="password"
                 id="currentPassword"
@@ -298,15 +289,13 @@ export default function SettingsPageClient({
                 }
                 autoComplete="current-password"
                 style={styles.input}
-                placeholder="Enter your current password"
+                placeholder={t("enterPassword")}
                 disabled={isSaving}
               />
             </div>
 
             <div style={styles.infoBlock}>
-              <label htmlFor="newPassword" style={styles.label}>
-                New Password
-              </label>
+              <label htmlFor="newPassword" style={styles.label}>{t("newPassword")}</label>
               <input
                 type="password"
                 id="newPassword"
@@ -317,16 +306,14 @@ export default function SettingsPageClient({
                 }
                 autoComplete="new-password"
                 style={styles.input}
-                placeholder={`At least ${PASSWORD_MIN_LENGTH} characters`}
+                placeholder={t("newPassword")}
                 disabled={isSaving}
               />
               <PasswordChecklist value={passwords.next} />
             </div>
 
             <div style={styles.infoBlock}>
-              <label htmlFor="confirmNewPassword" style={styles.label}>
-                Confirm New Password
-              </label>
+              <label htmlFor="confirmNewPassword" style={styles.label}>{t("confirmNewPassword")}</label>
               <input
                 type="password"
                 id="confirmNewPassword"
@@ -337,7 +324,7 @@ export default function SettingsPageClient({
                 }
                 autoComplete="new-password"
                 style={styles.input}
-                placeholder="Re-enter your new password"
+                placeholder={t("reenterPassword")}
                 disabled={isSaving}
               />
             </div>
@@ -351,30 +338,34 @@ export default function SettingsPageClient({
                 onClick={resetForm}
                 style={{ ...styles.button, ...styles.secondaryButton }}
                 disabled={isSaving || !isDirty}
-              >
-                Reset
-              </button>
+              >{t("reset")}</button>
               <button
                 type="submit"
                 style={{ ...styles.button, ...styles.primaryButton }}
                 disabled={isSaving || !isDirty}
               >
-                {isSaving ? "Saving..." : "Save Changes"}
+                {isSaving ? t("saving") : t("saveChanges")}
               </button>
             </div>
           </form>
         </section>
 
+        {/* Display language */}
+        <section style={styles.section}>
+          <h2 style={styles.sectionTitle}>{t("displayLanguage")}</h2>
+          <LanguageSelect style={{ width: "100%", padding: "12px 14px" }} />
+        </section>
+
         {/* Account Section */}
         <section style={styles.section}>
-          <h2 style={styles.sectionTitle}>Account Management</h2>
+          <h2 style={styles.sectionTitle}>{t("accountManagement")}</h2>
 
           <div style={styles.actionBlock}>
             <button
               onClick={handleLogout}
               style={{ ...styles.button, ...styles.logoutButton }}
             >
-              🚪 Logout
+              🚪 {t("logout")}
             </button>
           </div>
 
@@ -383,19 +374,17 @@ export default function SettingsPageClient({
               onClick={handleDeleteAccount}
               style={{ ...styles.button, ...styles.dangerButton }}
             >
-              🗑️ Delete Account
+              🗑️ {t("deleteAccount")}
             </button>
-            <p style={styles.warningText}>
-              Warning: Deleting your account is permanent and cannot be undone.
-            </p>
+            <p style={styles.warningText}>{t("deleteAccountWarning")}</p>
           </div>
         </section>
 
         {/* Feedback Section */}
         <section style={styles.section}>
-          <h2 style={styles.sectionTitle}>Feedback</h2>
+          <h2 style={styles.sectionTitle}>{t("feedback")}</h2>
           <p style={styles.feedbackText}>
-            Have feedback or suggestions? Contact us at{" "}
+            {t("feedbackText")}{" "}
             <a
               href="mailto:ckhsa03@gmail.com"
               style={styles.emailLink}

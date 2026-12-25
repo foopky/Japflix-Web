@@ -1,6 +1,11 @@
+"use client";
+
 import Link from "next/link";
+import { useI18n } from "@/lib/i18n-client";
+import LanguageSelect from "./LanguageSelect";
 
 export default function Footer() {
+  const { t } = useI18n();
   return (
     <footer style={styles.footer}>
       <div style={styles.container}>
@@ -8,7 +13,7 @@ export default function Footer() {
           {/* Left Section - Developer Info */}
           <div style={styles.infoSection}>
             <p style={styles.developer}>
-              Developed by <strong>CHOI JAEMIN</strong>
+              {t("developer")} <strong>CHOI JAEMIN</strong>
             </p>
             <a
               href="mailto:ckhsa03@gmail.com"
@@ -22,19 +27,16 @@ export default function Footer() {
 
           {/* Right Section - Links */}
           <div style={styles.linksSection}>
-            <Link href="/terms" style={styles.link}>
-              Terms of Service
-            </Link>
-            <Link href="/privacy" style={styles.link}>
-              Privacy Policy
-            </Link>
+            <Link href="/terms" style={styles.link}>{t("terms")}</Link>
+            <Link href="/privacy" style={styles.link}>{t("privacy")}</Link>
+            <LanguageSelect />
           </div>
         </div>
 
         {/* Copyright */}
         <div style={styles.copyright}>
           <p style={styles.copyrightText}>
-            © {new Date().getFullYear()} Japflix Voca. All rights reserved.
+            {t("copyright", { year: new Date().getFullYear() })}
           </p>
         </div>
       </div>

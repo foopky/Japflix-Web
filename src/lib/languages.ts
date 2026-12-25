@@ -11,27 +11,33 @@ export interface MeaningLanguage {
 
 // Order is deliberate: it drives every dropdown, so the most common choices
 // come first rather than being sorted alphabetically.
-export const MEANING_LANGUAGES: MeaningLanguage[] = [
-  { code: "en", name: "English" },
-  { code: "zh", name: "Chinese" },
-  { code: "ko", name: "Korean" },
-  { code: "ja", name: "Japanese" },
-  { code: "es", name: "Spanish" },
-  { code: "fr", name: "French" },
-  { code: "de", name: "German" },
-  { code: "it", name: "Italian" },
-  { code: "pt", name: "Portuguese" },
-  { code: "ru", name: "Russian" },
-  { code: "vi", name: "Vietnamese" },
-  { code: "th", name: "Thai" },
-  { code: "id", name: "Indonesian" },
-  { code: "hi", name: "Hindi" },
-  { code: "ar", name: "Arabic" },
+export const MEANING_LANGUAGE_CODES = [
+  "en",
+  "zh",
+  "ko",
+  "ja",
+  "es",
+  "fr",
+  "de",
+  "it",
+  "pt",
+  "ru",
+  "vi",
+  "th",
+  "id",
+  "hi",
+  "ar",
+  "ms",
+  "tr",
+  "pl",
+  "nl",
+  "sv",
+  "ro",
 ];
 
 export const DEFAULT_MEANING_LANGUAGE = "en";
 
-const NAME_BY_CODE = new Map(MEANING_LANGUAGES.map((l) => [l.code, l.name]));
+
 
 /**
  * Reduces anything the browser or an older record may hand us ("ko-KR", "EN")
@@ -45,22 +51,50 @@ export function normalizeMeaningLanguage(
   return value.trim().toLowerCase().split(/[-_]/)[0];
 }
 
-/** "ko" -> "Korean". Unknown codes are shown as-is rather than hidden. */
-export function meaningLanguageName(value: string | null | undefined): string {
+/**
+ * "ko" -> "Korean", written in the display language. Unknown codes are shown
+ * as-is rather than hidden; a missing value gives "".
+ */
+export function meaningLanguageName(
+  value: string | null | undefined,
+  locale: string,
+): string {
   const code = normalizeMeaningLanguage(value);
-  if (!code) return "Not set";
-  return NAME_BY_CODE.get(code) ?? code.toUpperCase();
+  if (!code) return "";
+  try {
+    const names = new Intl.DisplayNames([locale], {
+      type: "language",
+      fallback: "none",
+    });
+    return names.of(code) ?? code.toUpperCase();
+  } catch {
+    // not a well-formed language code
+    return code.toUpperCase();
+  }
+}
+
+/** Every meaning language, for the create-folder picker. */
+export function meaningLanguageOptions(locale: string): MeaningLanguage[] {
+  return MEANING_LANGUAGE_CODES.map((code) => ({
+    code,
+    name: meaningLanguageName(code, locale),
+  }));
 }
 
 /**
  * Best guess at the language the user writes meanings in, used to preselect the
- * dropdown. Falls back to English when the browser locale isn't one we list.
+ * dropdown: the display language, or for English — which is also what people
+ * get when we don't have theirs — whatever the browser prefers.
  */
-export function detectMeaningLanguage(): string {
+export function detectMeaningLanguage(locale: string): string {
+  const display = normalizeMeaningLanguage(locale);
+  if (display !== "en" && MEANING_LANGUAGE_CODES.includes(display)) {
+    return display;
+  }
   if (typeof navigator === "undefined") return DEFAULT_MEANING_LANGUAGE;
-  for (const locale of navigator.languages ?? [navigator.language]) {
-    const code = normalizeMeaningLanguage(locale);
-    if (NAME_BY_CODE.has(code)) return code;
+  for (const tag of navigator.languages ?? [navigator.language]) {
+    const code = normalizeMeaningLanguage(tag);
+    if (MEANING_LANGUAGE_CODES.includes(code)) return code;
   }
   return DEFAULT_MEANING_LANGUAGE;
 }
@@ -71,11 +105,14 @@ export function detectMeaningLanguage(): string {
  */
 export function meaningLanguageSuffix(
   value: string | null | undefined,
+  locale: string,
   separator = " · ",
 ): string {
-  const code = normalizeMeaningLanguage(value);
-  return code ? `${separator}${meaningLanguageName(code)}` : "";
+  const name = meaningLanguageName(value, locale);
+  return name ? `${separator}${name}` : "";
 }
+
+
 
 /** Filter predicate for the meaning-language dropdowns. "" means "all". */
 export function matchesMeaningLanguage(
@@ -88,22 +125,25 @@ export function matchesMeaningLanguage(
 
 /**
  * The distinct meaning languages present in a set of folders, for building a
- * filter dropdown. Follows MEANING_LANGUAGES order so the filters and the
+ * filter dropdown. Follows MEANING_LANGUAGE_CODES order so the filters and the
  * create-folder picker read the same way; folders with no code are left out.
  */
 export function meaningLanguagesIn(
   items: { meaningLanguage?: string | null }[],
+  locale: string,
 ): MeaningLanguage[] {
   const codes = new Set<string>();
   for (const item of items) {
     const code = normalizeMeaningLanguage(item.meaningLanguage);
     if (code) codes.add(code);
   }
-  const known = MEANING_LANGUAGES.filter((lang) => codes.has(lang.code));
+  const known = MEANING_LANGUAGE_CODES.filter((code) => codes.has(code));
   // anything a folder carries that we don't list goes last, in code order
   const unknown = [...codes]
-    .filter((code) => !NAME_BY_CODE.has(code))
-    .sort()
-    .map((code) => ({ code, name: meaningLanguageName(code) }));
-  return [...known, ...unknown];
+    .filter((code) => !MEANING_LANGUAGE_CODES.includes(code))
+    .sort();
+  return [...known, ...unknown].map((code) => ({
+    code,
+    name: meaningLanguageName(code, locale),
+  }));
 }

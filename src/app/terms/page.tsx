@@ -6,7 +6,7 @@ export default function TermsPage() {
   const router = useRouter();
 
   return (
-    <div style={styles.container}>
+    <div lang="en" dir="ltr" style={styles.container}>
       <div style={styles.content}>
         <div style={styles.header}>
           <h1 style={styles.title}>Terms of Service</h1>

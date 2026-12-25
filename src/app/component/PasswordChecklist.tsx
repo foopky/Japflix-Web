@@ -1,13 +1,15 @@
 "use client";
 
 import React from "react";
-import { PASSWORD_RULES } from "@/lib/password";
+import { useI18n } from "@/lib/i18n-client";
+import { PASSWORD_RULES, passwordRuleLabel } from "@/lib/password";
 
 /**
  * Live view of the password policy. Stays hidden until there is something to
  * judge, so an untouched form is not greeted by a wall of red.
  */
 export default function PasswordChecklist({ value }: { value: string }) {
+  const { t } = useI18n();
   if (!value) return null;
 
   return (
@@ -22,7 +24,7 @@ export default function PasswordChecklist({ value }: { value: string }) {
             <span aria-hidden="true" style={styles.marker}>
               {met ? "✓" : "○"}
             </span>
-            {rule.label}
+            {passwordRuleLabel(rule, t)}
           </li>
         );
       })}

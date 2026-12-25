@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { api, useAccessToken } from "@/lib/api";
+import { useI18n } from "@/lib/i18n-client";
 import { useIsMobile } from "@/lib/responsive";
 import { fetchAllWords, fetchWordCount } from "@/lib/words";
 import type { WordEntry, WordFolder } from "../../../../types/contents";
@@ -75,6 +76,7 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
   const { userId, authToken } = props;
   useAccessToken(authToken);
   const isMobile = useIsMobile();
+  const { t, locale } = useI18n();
 
   const searchParams = useSearchParams();
   const wordFolders = JSON.parse(searchParams.get("wordFolders") || "[]");
@@ -301,7 +303,7 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
         border: "2px solid #e5e7eb",
         cursor: "pointer",
         background: "#f9fafb",
-        textAlign: "left" as const,
+        textAlign: "start" as const,
         fontSize: 14,
         fontWeight: 600,
         transition: "all 0.2s ease",
@@ -364,7 +366,7 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
       return await fetchAllWords(folderId);
     } catch (e) {
       console.error("Fetch words error", e);
-      alert("Failed to fetch words.");
+      alert(t("fetchWordsFailed"));
       return [];
     }
   };
@@ -394,7 +396,7 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
           if (d && !answers.includes(d.meaning)) answers.push(d.meaning);
         }
         // pad with placeholders if not enough unique meanings
-        while (answers.length < 4) answers.push("(no option)");
+        while (answers.length < 4) answers.push(t("noOption"));
         // shuffle
         for (let j = answers.length - 1; j > 0; j--) {
           const k = Math.floor(Math.random() * (j + 1));
@@ -411,12 +413,12 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
 
   const startQuiz = async () => {
     if (!config.folderId) {
-      alert("Please select a folder.");
+      alert(t("pleaseSelectFolder"));
       return;
     }
     const list = await fetchWords(config.folderId);
     if (list.length === 0) {
-      alert("Selected folder has no words.");
+      alert(t("folderNoWords"));
       return;
     }
     const qs = buildQuestions(list, config);
@@ -462,7 +464,7 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
       answer === null || (typeof answer === "string" && answer.trim() === "");
     if (unanswered) {
       const ok = window.confirm(
-        "You haven't answered this question yet. Skip it anyway?",
+        t("skipConfirm"),
       );
       if (!ok) return;
     }
@@ -522,9 +524,9 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
       if (arr.length > 10) arr = arr.slice(0, 10);
       window.localStorage.setItem("quiz_results", JSON.stringify(arr));
       setSavedResults(arr);
-      alert("Quiz results have been saved.");
+      alert(t("resultsSaved"));
     } catch {
-      alert("Failed to save results.");
+      alert(t("resultsSaveFailed"));
     }
   };
 
@@ -551,10 +553,8 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
               }}
             >
               <div>
-                <h1 style={styles.title}>📚 Quiz Configuration</h1>
-                <p style={styles.subtitle}>
-                  Select a word folder and quiz options.
-                </p>
+                <h1 style={styles.title}>📚 {t("quizTitle")}</h1>
+                <p style={styles.subtitle}>{t("quizSub")}</p>
               </div>
               <button
                 style={{
@@ -574,14 +574,12 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
                   e.currentTarget.style.borderColor = "#e5e7eb";
                   e.currentTarget.style.backgroundColor = "#fff";
                 }}
-              >
-                ← Back
-              </button>
+              >{t("back")}</button>
             </div>
 
             {/* Folder Selection */}
             <div style={styles.formSection}>
-              <label style={styles.formLabel}>📁 Word Folder</label>
+              <label style={styles.formLabel}>📁 {t("folder")}</label>
               <select
                 style={styles.select}
                 value={config.folderId ?? ""}
@@ -597,7 +595,7 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
                   }
                 }}
               >
-                <option value="">-- Select Folder --</option>
+                <option value="">{t("selectFolder")}</option>
                 {folders.map((f) => (
                   <option key={f.id} value={f.id}>
                     {f.name}
@@ -606,14 +604,14 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
               </select>
               {maxAvailableQuestions > 0 && (
                 <div style={styles.constraintText}>
-                  Available: {maxAvailableQuestions} words
+                  {t("wordCount", { count: maxAvailableQuestions })}
                 </div>
               )}
             </div>
 
             {/* Mode Selection (Toggle Buttons) */}
             <div style={styles.formSection}>
-              <label style={styles.formLabel}>❓ Question Type</label>
+              <label style={styles.formLabel}>❓ {t("questionType")}</label>
               <div style={styles.modeButtonGroup}>
                 <button
                   style={styles.modeButton(config.mode === "objective")}
@@ -632,9 +630,7 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
                       e.currentTarget.style.backgroundColor = "#f9fafb";
                     }
                   }}
-                >
-                  4 Choices (Objective)
-                </button>
+                >{t("modeObjective")}</button>
                 <button
                   style={styles.modeButton(config.mode === "subjective")}
                   onClick={() =>
@@ -652,9 +648,7 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
                       e.currentTarget.style.backgroundColor = "#f9fafb";
                     }
                   }}
-                >
-                  Free Text (Subjective)
-                </button>
+                >{t("modeSubjective")}</button>
               </div>
             </div>
 
@@ -662,7 +656,7 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
             <div style={styles.formSection}>
               <div style={styles.row}>
                 <div style={{ flex: 1 }}>
-                  <label style={styles.formLabel}>📝 Number of Questions</label>
+                  <label style={styles.formLabel}>📝 {t("questionCount")}</label>
                   <input
                     style={styles.input}
                     type="number"
@@ -685,12 +679,12 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
                   />
                   {maxAvailableQuestions > 0 && (
                     <div style={styles.constraintText}>
-                      Max: {maxAvailableQuestions}
+                      {t("maxCount", { count: maxAvailableQuestions })}
                     </div>
                   )}
                 </div>
                 <div style={{ flex: 1 }}>
-                  <label style={styles.formLabel}>⏱ Time Limit (minutes)</label>
+                  <label style={styles.formLabel}>⏱ {t("timeLimit")}</label>
                   <input
                     style={styles.input}
                     type="number"
@@ -737,7 +731,7 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
                     "0 8px 20px rgba(102, 126, 234, 0.3)";
                 }}
               >
-                🚀 Start Quiz
+                🚀 {t("startQuiz")}
               </button>
             </div>
 
@@ -755,8 +749,10 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
                   e.currentTarget.style.backgroundColor = "#fff";
                 }}
               >
-                📋 {showSavedPanel ? "Hide" : "View"} Saved Results (
-                {savedResults.length})
+                📋{" "}
+                {t(showSavedPanel ? "hideSaved" : "viewSaved", {
+                  count: savedResults.length,
+                })}
               </button>
               {showSavedPanel && (
                 <div style={{ marginTop: 16 }}>
@@ -768,9 +764,7 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
                         color: "#9ca3af",
                         fontSize: 14,
                       }}
-                    >
-                      No saved results yet.
-                    </div>
+                    >{t("noSaved")}</div>
                   )}
                   {savedResults.map((r, idx) => (
                     <div key={idx}>
@@ -780,7 +774,7 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
                           backgroundColor: "#f0f9ff",
                           borderColor: "#bfdbfe",
                           width: "100%",
-                          textAlign: "left",
+                          textAlign: "start",
                           cursor: "pointer",
                           transition: "all 0.2s ease",
                         }}
@@ -813,7 +807,7 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
                                 fontSize: 14,
                               }}
                             >
-                              {new Date(r.ts).toLocaleString()}
+                              {new Date(r.ts).toLocaleString(locale)}
                             </div>
                             <div
                               style={{
@@ -822,8 +816,23 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
                                 marginTop: 4,
                               }}
                             >
-                              ✅ {r.correctCount} / {r.total} correct • Mode:{" "}
-                              <strong>{r?.config?.mode}</strong>
+                              ✅{" "}
+                              {t("correctOf", {
+                                correct: r.correctCount,
+                                total: r.total,
+                              })}
+                              {r.config && (
+                                <>
+                                  {" • "}
+                                  <strong>
+                                    {t(
+                                      r.config.mode === "objective"
+                                        ? "modeObjective"
+                                        : "modeSubjective",
+                                    )}
+                                  </strong>
+                                </>
+                              )}
                             </div>
                           </div>
                           <div
@@ -874,7 +883,10 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
             </div>
             <div style={styles.quizHeader}>
               <div>
-                Question {currentIndex + 1} / {questions.length}
+                {t("question", {
+                  current: currentIndex + 1,
+                  total: questions.length,
+                })}
               </div>
               <div>⏱ {formatTime(remainingSeconds)}</div>
             </div>
@@ -955,7 +967,7 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
                         padding: "14px 16px",
                         fontSize: 16,
                       }}
-                      placeholder="Type your answer here..."
+                      placeholder={t("answerPlaceholder")}
                       value={(answers[currentIndex] ?? "") as string}
                       onChange={(e) => setSubjectiveAnswer(e.target.value)}
                       onFocus={(e) => {
@@ -983,9 +995,7 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
                   e.currentTarget.style.borderColor = "#e5e7eb";
                   e.currentTarget.style.backgroundColor = "#fff";
                 }}
-              >
-                ← Cancel
-              </button>
+              >{t("cancel")}</button>
               <button
                 style={styles.button}
                 onClick={next}
@@ -1000,7 +1010,7 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
                     "0 8px 20px rgba(102, 126, 234, 0.3)";
                 }}
               >
-                {currentIndex < questions.length - 1 ? "Next →" : "Finish ✓"}
+                {currentIndex < questions.length - 1 ? t("nextStep") : t("finish")}
               </button>
             </div>
           </div>
@@ -1008,7 +1018,7 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
 
         {phase === "results" && (
           <div>
-            <h1 style={styles.title}>🎯 Quiz Results</h1>
+            <h1 style={styles.title}>🎯 {t("quizResults")}</h1>
             <p
               style={{
                 ...styles.subtitle,
@@ -1017,10 +1027,12 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
                 color: "#1f2937",
               }}
             >
-              Correct: <span style={{ color: "#10b981" }}>{correctCount}</span>{" "}
-              / {results.length}
+              {t("correctOf", {
+                correct: correctCount,
+                total: results.length,
+              })}
               {correctCount === results.length && (
-                <span style={{ marginLeft: 12, fontSize: 20 }}>🌟</span>
+                <span style={{ marginInlineStart: 12, fontSize: 20 }}>🌟</span>
               )}
             </p>
             <div style={{ marginTop: 28 }}>
@@ -1040,9 +1052,7 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
                   e.currentTarget.style.borderColor = "#e5e7eb";
                   e.currentTarget.style.backgroundColor = "#fff";
                 }}
-              >
-                ← Back to Config
-              </button>
+              >{t("backToConfig")}</button>
               <button
                 style={styles.button}
                 onClick={saveResults}
@@ -1057,7 +1067,7 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
                     "0 8px 20px rgba(102, 126, 234, 0.3)";
                 }}
               >
-                💾 Save Results
+                💾 {t("saveResults")}
               </button>
             </div>
           </div>
@@ -1076,6 +1086,7 @@ function ResultRow({
   index: number;
   styles: StylesType;
 }) {
+  const { t } = useI18n();
   const [show, setShow] = useState(false);
   return (
     <div
@@ -1120,14 +1131,14 @@ function ResultRow({
             </div>
             <div>
               <strong style={{ color: "#1f2937" }}>{row.questionText}</strong>
-              <div style={{ marginLeft: 0, marginTop: 2 }}>
+              <div style={{ marginInlineStart: 0, marginTop: 2 }}>
                 {row.isCorrect ? (
                   <span style={{ color: "#10b981", fontWeight: 700 }}>
-                    ✅ Correct
+                    ✅ {t("correct")}
                   </span>
                 ) : (
                   <span style={{ color: "#ef4444", fontWeight: 700 }}>
-                    ❌ Wrong
+                    ❌ {t("wrong")}
                   </span>
                 )}
               </div>
@@ -1154,7 +1165,7 @@ function ResultRow({
             e.currentTarget.style.borderColor = show ? "#93c5fd" : "#d1d5db";
           }}
         >
-          {show ? "Hide" : "Show"}
+          {show ? t("hide") : t("show")}
         </button>
       </div>
       {show && (
@@ -1166,7 +1177,7 @@ function ResultRow({
           }}
         >
           <div style={{ marginBottom: 8, fontSize: 14 }}>
-            <strong style={{ color: "#1f2937" }}>✓ Correct Answer:</strong>
+            <strong style={{ color: "#1f2937" }}>✓ {t("correctAnswer")}</strong>
             <div
               style={{
                 color: "#10b981",
@@ -1182,7 +1193,7 @@ function ResultRow({
           </div>
           {!row.isCorrect && (
             <div style={{ fontSize: 14 }}>
-              <strong style={{ color: "#1f2937" }}>✗ Your Answer:</strong>
+              <strong style={{ color: "#1f2937" }}>✗ {t("yourAnswer")}</strong>
               <div
                 style={{
                   color: "#ef4444",
@@ -1193,7 +1204,7 @@ function ResultRow({
                   borderRadius: 6,
                 }}
               >
-                {row.userAnswer ?? "(no answer)"}
+                {row.userAnswer ?? t("noAnswer")}
               </div>
             </div>
           )}

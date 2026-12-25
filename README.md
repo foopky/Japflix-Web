@@ -23,6 +23,7 @@ Also:
 
 - **Onboarding guide** — a six-step walkthrough on the first visit; reopen it any time from the menu → *How to use* (`localStorage`).
 - **Meaning language** — every folder records which language its meanings are written in, as an ISO 639-1 code. New folders preselect a guess from the browser locale, and the wordbook and shared-folder screens can filter on it.
+- **23 display languages** — the same ones the Japflix extension supports. The first visit follows the browser language; the picker in the footer and in Settings remembers a choice in the `locale` cookie. Arabic is laid out right to left. The Terms and Privacy bodies are English only.
 - **Kundoku / Ondoku columns** — shown only when the folder's study language is Japanese.
 - **Responsive** — a mobile style sheet is merged in below 768px.
 
@@ -68,15 +69,20 @@ src/
 │   │   ├── refresh/              # exchanges the refresh token and rotates the cookies
 │   │   ├── clear-token/          # logout (revokes upstream) and cookie removal
 │   │   └── get-token/            # CORS endpoint for the browser extension
-│   ├── component/                # Footer, OnboardingGuide, PasswordChecklist
+│   ├── component/                # Footer, LanguageSelect, OnboardingGuide, PasswordChecklist
 │   └── others/                   # quiz, shared-folder, settings, create/view-sentences
 ├── lib/
 │   ├── api.ts                    # axios instances + 401 retry interceptor
 │   ├── auth.ts                   # cookie options, JWT exp decoding, refresh call (runtime agnostic)
 │   ├── words.ts                  # word paging helpers (page size, sort)
+│   ├── i18n.ts                   # display languages, browser-language matching, placeholders
+│   ├── i18n-server.ts            # picks the locale and loads its messages (server only)
+│   ├── i18n-client.tsx           # I18nProvider and useI18n()
+│   ├── sentences.ts              # sentence tones and their labels
 │   ├── languages.ts              # meaning-language codes, normalization and filter helpers
 │   ├── password.ts               # policy shared by signup and password change
 │   └── responsive.ts             # useIsMobile, useResponsiveStyles
+├── messages/                     # UI text, one JSON file per display language
 └── types/contents.ts             # backend DTO types
 ```
 
@@ -110,6 +116,8 @@ List endpoints are expected to return the Spring `PagedModel` envelope (`content
 - **Folder lists are deliberately not passed through the URL.** `WordFolder` embeds a `User` (password included), so a query string would leak it into the address bar, browser history and server logs. Each screen fetches its own folders.
 - **`PUT /api/users/{id}` is a full replace and stores `password` verbatim.** Sending a plaintext value, or omitting the field, locks the account out. The settings screen currently hands back the hash it read from `GET`; drop that field once the backend stops accepting a password on this route.
 - **The password policy lives in one place, `src/lib/password.ts`** (8+ characters, upper/lower/digit/symbol, BCrypt's 72-byte limit). The browser-side checks are a UX affordance — enforcement has to happen server-side.
+- **UI text goes through `t("key")` from `useI18n()`.** Add new text to `src/messages/en.json` and to every other language; the build fails if a file lacks a key. Counts are phrased as `Words: {count}` so no language needs plural rules.
+- **Use logical style properties** (`marginInlineStart`, `insetInlineEnd`, `textAlign: "start"`) instead of left/right, or the Arabic layout breaks.
 - **Styling is inline**, and a media query cannot reach an inline style. Each screen keeps a partial mobile style sheet and merges it with `useResponsiveStyles(base, mobile)`.
 - **`fetchAllWords` is for the quiz only** — it needs the whole pool to sample questions and build distractors. Anything that just displays words must page.
 - **`learned` is stored per user, through `PATCH /words/{wordId}/learned`.** Don't use `PUT /words` for it: that edits the word itself and returns 403 when another user has saved it too, or when it is not in a folder yet.
