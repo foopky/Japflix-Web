@@ -86,7 +86,7 @@ Tokens live in **httpOnly cookies** (`authToken`, `refreshToken`, `userId`); the
 
 1. **Login** — the `POST /api/auth/login` response is handed to `/api/set-token`, which sets the cookies server-side.
 2. **Page navigation** — `middleware.ts` checks the access token's `exp` (with a 30-second skew). If it is stale it refreshes, and rewrites the incoming request cookies so the very same render sees the new token. Server Components can read cookies but not write them, which is why refresh happens only in the middleware.
-3. **Expiry mid-request** — the response interceptor in `src/lib/api.ts` refreshes via `/api/refresh` and retries once, but only for a 401 with `TOKEN_EXPIRED`. Concurrent 401s share a single refresh promise, since the backend rotates the refresh token on every use and parallel refreshes would invalidate each other.
+3. **Expiry mid-request** — the response interceptor in `src/lib/api.ts` refreshes via `/api/refresh` and retries once, but only for a 401 with `TOKEN_EXPIRED` or `INVALID_TOKEN` (returned when the server's signing key changes). Concurrent 401s share a single refresh promise, since the backend rotates the refresh token on every use and parallel refreshes would invalidate each other.
 4. **Logout / account deletion** — `/api/clear-token` revokes the refresh token upstream and clears the cookies.
 
 `/login`, `/signup`, `/terms` and `/privacy` are public paths in the middleware.
@@ -98,10 +98,10 @@ When the backend is unreachable (5xx or a network error) the request is let thro
 | --- | --- |
 | Auth | `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout` |
 | Users | `POST /api/users`, `GET·PUT·DELETE /api/users/{id}`, `PUT /api/users/{id}/password` |
-| Folders | `GET /folder/getfolderUser/{userId}`, `POST /folder/wordfolder?user_id=`, `DELETE /folder/{folderId}`, `GET /folder/getwords/{folderId}?page&size&sort`, `POST /folder/addwordtofolder/{language}/{wordId}/{folderId}`, `POST /folder/SharedFolderToMyWordFolder?userId=` |
-| Words | `POST /words`, `PUT /words`, `DELETE /words` (body: `{ wordId, folderId }`) |
+| Folders | `GET /folder/getfolderUser/{userId}`, `POST /folder/wordfolder?user_id=`, `DELETE /folder/{folderId}`, `GET /folder/getwords/{folderId}?page&size&sort`, `POST /folder/addwordtofolder/{language}/{wordId}/{folderId}` |
+| Words | `POST /words`, `PATCH /words/{wordId}/learned`, `DELETE /words` (body: `{ wordId, folderId }`) |
 | Sentences | `GET /create_sentences?word&language&style`, `POST /sentence`, `GET /sentence/by-user-and-word?userId&wordId`, `GET /sentence/user/{userId}` |
-| Shared folders | `GET /sharedFolder`, `POST /sharedFolder`, `GET /sharedFolder/{userId}`, `DELETE /sharedFolder/{userId}/{sharedFolderId}` |
+| Shared folders | `GET /sharedFolder`, `POST /sharedFolder`, `GET /sharedFolder/{userId}`, `DELETE /sharedFolder/{userId}/{sharedFolderId}`, `POST /sharedFolder/{userId}/{folderId}/copy` |
 
 List endpoints are expected to return the Spring `PagedModel` envelope (`content`, `page`, `totalPages`, `totalElements`, …), where `page` is 0-based — the UI numbers pages from 1.
 
@@ -112,7 +112,10 @@ List endpoints are expected to return the Spring `PagedModel` envelope (`content
 - **The password policy lives in one place, `src/lib/password.ts`** (8+ characters, upper/lower/digit/symbol, BCrypt's 72-byte limit). The browser-side checks are a UX affordance — enforcement has to happen server-side.
 - **Styling is inline**, and a media query cannot reach an inline style. Each screen keeps a partial mobile style sheet and merges it with `useResponsiveStyles(base, mobile)`.
 - **`fetchAllWords` is for the quiz only** — it needs the whole pool to sample questions and build distractors. Anything that just displays words must page.
-- Deleting the last directory recreates `(Default)` automatically, and a directory has to be empty before it can be deleted.
+- **`learned` is stored per user, through `PATCH /words/{wordId}/learned`.** Don't use `PUT /words` for it: that edits the word itself and returns 403 when another user has saved it too, or when it is not in a folder yet.
+- **`POST /sharedFolder/{userId}/{folderId}/copy` creates a new folder on every call**, so the button is disabled while a copy is running. `userId` is the person who shared the folder, not the signed-in user.
+- **`GET /create_sentences` can return 400 (rejected input) or 429 (20 calls per user per 60 seconds, shared with meaning auto-fill).** Each has its own message on the create-sentences screen.
+- Deleting the last directory recreates `(Default)` automatically, and the UI requires a directory to be empty before deleting it (the backend itself does not).
 
 ## Deployment
 

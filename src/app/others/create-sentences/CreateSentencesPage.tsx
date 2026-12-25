@@ -3,6 +3,7 @@ import { api, useAccessToken } from "@/lib/api";
 import { useIsMobile } from "@/lib/responsive";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { isAxiosError } from "axios";
 import { CreateSentencesPageProps } from "../../../../types/contents";
 
 interface RequiredData {
@@ -14,6 +15,17 @@ interface RequiredData {
 interface SentenceResponse {
   sentence: string;
   meaning: string;
+}
+
+function sentenceErrorMessage(error: unknown): string {
+  const status = isAxiosError(error) ? error.response?.status : undefined;
+  if (status === 400) {
+    return "Please check your input: the word can be up to 100 characters and the language up to 50.";
+  }
+  if (status === 429) {
+    return "Too many requests. Please try again in a moment.";
+  }
+  return "Error fetching sentences.";
 }
 
 export default function CreateSentencesPage({
@@ -55,7 +67,8 @@ export default function CreateSentencesPage({
       });
       setSentences(response.data);
     } catch (error) {
-      alert("Error fetching sentences.");
+      console.error("Failed to create sentences:", error);
+      alert(sentenceErrorMessage(error));
     } finally {
       setIsLoading(false);
     }
@@ -425,6 +438,7 @@ export default function CreateSentencesPage({
             <input
               type="text"
               placeholder="e.g., English, Korean, Spanish"
+              maxLength={50}
               value={data.language}
               onChange={(e) =>
                 setData({

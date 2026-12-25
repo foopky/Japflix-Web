@@ -2,6 +2,7 @@
 
 import React, { FormEvent, useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { isAxiosError } from "axios";
 import { api, useAccessToken } from "@/lib/api";
 import { useIsMobile, useResponsiveStyles } from "@/lib/responsive";
 import { WORDS_PAGE_SIZE, fetchWordsPage } from "@/lib/words";
@@ -64,6 +65,8 @@ export default function WordbookPage({
   const menuRef = useRef<HTMLDivElement | null>(null);
   // guards against creating "(Default)" twice (e.g. StrictMode double mount)
   const creatingDefaultFolderRef = useRef(false);
+  // words whose learned flag is being saved, so a double click can't race itself
+  const savingLearnedRef = useRef(new Set<number>());
   const allChecked = words.length > 0 && checkedWordIds.length === words.length;
 
   // keep header checkbox indeterminate when some items are selected
@@ -445,7 +448,7 @@ export default function WordbookPage({
       return;
     }
     const ok = window.confirm(
-      `Are you sure you want to delete the directory "${folderName}"?`,
+      `Are you sure you want to delete the directory "${folderName}"?\n\nIf you shared it, the shared post is deleted too, along with any words saved only in this directory. This cannot be undone.`,
     );
     if (!ok) return;
     try {
@@ -503,10 +506,30 @@ export default function WordbookPage({
     router.push(`/others/view-sentences?${query.toString()}`);
   };
 
-  const handleLearnedClick = (word: WordEntry) => {
-    word.learned = !word.learned;
-    setWords([...words]);
-    api.put(`/words`, word);
+  const handleLearnedClick = async (word: WordEntry) => {
+    if (savingLearnedRef.current.has(word.id)) return;
+    savingLearnedRef.current.add(word.id);
+
+    const setLearned = (learned: boolean) =>
+      setWords((prev) =>
+        prev.map((w) => (w.id === word.id ? { ...w, learned } : w)),
+      );
+    // optimistic: flip the box now, put it back if the save is rejected
+    const learned = !word.learned;
+    setLearned(learned);
+    try {
+      await api.patch(`/words/${word.id}/learned`, { learned });
+    } catch (error) {
+      console.error("Failed to save learned state:", error);
+      setLearned(word.learned);
+      alert(
+        isAxiosError(error) && error.response?.status === 403
+          ? "You can only mark words that are in your own folders or in a shared folder."
+          : "Failed to save the learned state. Please try again.",
+      );
+    } finally {
+      savingLearnedRef.current.delete(word.id);
+    }
   };
 
   // Kundoku/Ondoku only make sense for Japanese, so hide them otherwise

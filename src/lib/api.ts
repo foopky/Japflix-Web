@@ -88,11 +88,12 @@ api.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    // Only TOKEN_EXPIRED is recoverable; INVALID_TOKEN / UNAUTHORIZED mean the
-    // token is not merely stale. A missing reason falls through to a refresh
-    // attempt, which fails safely.
+    // INVALID_TOKEN is worth one refresh too: the backend returns it for every
+    // outstanding token when its signing key changes. Anything else, such as
+    // UNAUTHORIZED, won't be fixed by a new token. A missing reason falls
+    // through to a refresh attempt, which fails safely.
     const reason = error.response.data?.error;
-    if (reason && reason !== "TOKEN_EXPIRED") {
+    if (reason && reason !== "TOKEN_EXPIRED" && reason !== "INVALID_TOKEN") {
       redirectToLogin();
       return Promise.reject(error);
     }
