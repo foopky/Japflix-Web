@@ -44,12 +44,35 @@ export default function PrivacyPage() {
             under your account so that you can review it on the web.
           </p>
           <p style={styles.paragraph}>
+            <strong style={styles.lead}>Subtitle lines.</strong>{" "}
+            When you save a word in the extension, the subtitle line it appeared
+            in is saved with it. You can also save a line on its own. For each
+            line we store the text and its translation, its language, the title
+            of the work, the season and episode if there are any, the streaming
+            service, the video id, the start and end position of the line in the
+            video, when you saved it, and the words linked to it. We use this to
+            show you the line again and to link back to the scene. Saved lines
+            therefore show which titles you saved something from.
+          </p>
+          <p style={styles.paragraph}>
+            <strong style={styles.lead}>Study records.</strong>{" "}
+            When you study words in Japflix Voca, we store the folder you chose,
+            how many new words you want per day, and, for each word, your
+            progress, when you last answered, and when it is due for review.
+          </p>
+          <p style={styles.paragraph}>
+            <strong style={styles.lead}>Profile description and example sentences.</strong>{" "}
+            We store the profile description if you write one, and the example
+            sentences you choose to save.
+          </p>
+          <p style={styles.paragraph}>
             <strong style={styles.lead}>Word meaning lookups.</strong> To
             pre-fill the meaning field, the extension sends the word&apos;s
-            dictionary form, its reading, and the target language you selected
-            in the extension popup. It does <strong>not</strong> send the
-            subtitle line the word appeared in, the title you are watching, or
-            any other page content.
+            dictionary form, its reading, its part of speech, and the target
+            language you selected in the extension popup. It does{" "}
+            <strong>not</strong> send the subtitle line the word appeared in,
+            the title you are watching, or any other page content. This applies to lookups only; lines saved
+            with your words are described under &quot;Subtitle lines&quot;.
           </p>
           <p style={styles.paragraph}>
             <strong style={styles.lead}>
@@ -62,17 +85,26 @@ export default function PrivacyPage() {
             words. These values stay on your device and are not transmitted
             anywhere except as described above.
           </p>
+          <p style={styles.paragraph}>
+            <strong style={styles.lead}>Data Japflix Voca keeps in your browser.</strong>{" "}
+            Japflix Voca uses cookies to keep you signed in and to remember your
+            display language. It also stores a copy of your current study words
+            and any answers not yet sent, your saved quiz results, and whether
+            you have seen the guide.
+          </p>
         </section>
 
         <section style={styles.section}>
           <h2 style={styles.sectionTitle}>2. Information we do not collect</h2>
           <ul style={styles.list}>
             <li style={styles.listItem}>
-              Your browsing history, or any record of which titles you watch
+              Your browsing or viewing history. We do not record what you watch;
+              we receive a title only when you save a word or a subtitle line
+              from it
             </li>
             <li style={styles.listItem}>
-              Page content other than the subtitle text needed to render the
-              study subtitle
+              Page content other than the subtitle lines you save and the
+              details listed with them in section 1
             </li>
             <li style={styles.listItem}>
               Analytics, telemetry, advertising identifiers, or tracking of any
@@ -97,8 +129,10 @@ export default function PrivacyPage() {
             <span style={styles.code}>*.nflxvideo.net</span>,{" "}
             <span style={styles.code}>*.nflxso.net</span>) with credentials
             omitted, which means no cookies or account information are sent with
-            those requests. Downloaded subtitles are held in memory only, at
-            most 24 at a time, and are never uploaded to us.
+            those requests. Downloaded subtitle files are held in memory only,
+            at most 24 at a time, and are never uploaded to us. Only the
+            individual lines saved with your words, or saved on their own, are
+            sent to our server.
           </p>
         </section>
 
@@ -106,42 +140,67 @@ export default function PrivacyPage() {
           <h2 style={styles.sectionTitle}>4. How we use your information</h2>
           <p style={styles.paragraph}>
             We use the information described above only to provide the features
-            of the service: to sign you in, to store and display the vocabulary
-            you save, and to look up meanings and readings you ask for.
+            of the service: to sign you in, to store and display the words and
+            subtitle lines you save, to schedule your reviews and keep your
+            progress across devices, and to provide the meanings, readings and
+            example sentences you ask for.
           </p>
           <p style={styles.paragraph}>
             We do not sell your data. We do not share it with third parties for
             advertising or any unrelated purpose. We do not use it to train
-            machine learning models. The only server your data is sent to is our
-            own backend (
-            <span style={styles.code}>voca-app-backend.foopky.com</span>),
-            except where disclosure is required by law.
+            machine learning models. The extension and Japflix Voca send your
+            data only to our own backend (
+            <span style={styles.code}>voca-app-backend.foopky.com</span>). Our
+            backend passes data on only as described in the next two paragraphs,
+            or where disclosure is required by law.
+          </p>
+          <p style={styles.paragraph}>
+            <strong style={styles.lead}>External AI service.</strong>{" "}
+            When you look up a meaning or generate example sentences, our
+            backend sends the request to an external AI service. A lookup
+            contains the word, its reading, its part of speech and the target
+            language; a sentence request contains the word, the language and the
+            style you chose.
+          </p>
+          <p style={styles.paragraph}>
+            <strong style={styles.lead}>Folders you share.</strong>{" "}
+            If you publish a folder under Shared folders, other users can see
+            its name and words, together with your username and profile
+            description, and can copy the words into their own folders. Copies
+            they made stay with them after you stop sharing or close your
+            account.
           </p>
           <p style={styles.paragraph}>
             Our servers and database run on Amazon Web Services in the Asia
             Pacific (Seoul) region (ap-northeast-2), in South Korea. If you use
-            Japflix from another country, your account and saved vocabulary are
-            stored there.
+            Japflix from another country, your account, saved words and
+            subtitle lines, and study records are stored there.
           </p>
         </section>
 
         <section style={styles.section}>
           <h2 style={styles.sectionTitle}>5. Retention and deletion</h2>
           <p style={styles.paragraph}>
-            We keep your account and the vocabulary you saved for as long as
-            your account exists. We do not keep it after that.
+            We keep your account, the words and subtitle lines you saved, and
+            your study records for as long as your account exists. We do not
+            keep them after that.
           </p>
           <p style={styles.paragraph}>
-            You can delete individual words from your vocabulary at any time in
-            Japflix Voca. When you close your account, your account record and
-            all vocabulary saved with it are deleted immediately and
-            automatically — you do not need to contact us, and we do not keep a
-            copy.
+            You can delete individual words and subtitle lines at any time in
+            Japflix Voca. Deleting a line does not delete the words linked to
+            it. When you close your account, your account record and everything
+            saved with it, including subtitle lines and study records, are
+            deleted immediately and automatically — you do not need to contact
+            us, and we do not keep a copy.
           </p>
           <p style={styles.paragraph}>
             Everything the extension stores on your device is cleared when you
             sign out, which deletes your stored session, or when you remove the
-            extension from Chrome.
+            extension from Chrome. Signing out of Japflix Voca deletes the study
+            data stored in that browser. If your session expires instead, that
+            data stays so that unsent answers are not lost. Saved quiz results
+            and your display language stay until you clear your browser&apos;s
+            site data.
           </p>
         </section>
 
@@ -167,7 +226,7 @@ export default function PrivacyPage() {
           <h2 style={styles.sectionTitle}>8. Changes to this policy</h2>
           <p style={styles.paragraph}>
             If we change how we handle your data, we will update this page and
-            change the date at the top. If a change is significant — for
+            change the date at the bottom. If a change is significant — for
             example, if a new feature sends data to a service we do not operate
             — we will say so here before the feature is released.
           </p>
@@ -188,7 +247,7 @@ export default function PrivacyPage() {
           </p>
         </section>
 
-        <div style={styles.lastUpdated}>Last updated: August 2, 2026</div>
+        <div style={styles.lastUpdated}>Last updated: December 26, 2026</div>
       </div>
     </div>
   );
