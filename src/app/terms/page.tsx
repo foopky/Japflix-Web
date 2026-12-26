@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 export default function TermsPage() {
@@ -54,8 +55,12 @@ export default function TermsPage() {
           <h2 style={styles.sectionTitle}>5. Privacy</h2>
           <p style={styles.paragraph}>
             We respect your privacy and are committed to protecting your
-            personal information. Your data will not be shared with third
-            parties without your consent.
+            personal information. Our{" "}
+            <Link href="/privacy" style={styles.emailLink}>
+              Privacy Policy
+            </Link>{" "}
+            explains what we collect, how we use it, and when it is passed to
+            others.
           </p>
         </section>
 
@@ -92,7 +97,7 @@ export default function TermsPage() {
           </p>
         </section>
 
-        <div style={styles.lastUpdated}>Last updated: January 27, 2026</div>
+        <div style={styles.lastUpdated}>Last updated: December 26, 2026</div>
       </div>
     </div>
   );
