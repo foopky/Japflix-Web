@@ -3,10 +3,13 @@
 import React, { FormEvent, useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { isAxiosError } from "axios";
+import { FolderPlus, Plus, Trash2 } from "lucide-react";
 import { api, useAccessToken } from "@/lib/api";
 import { useI18n } from "@/lib/i18n-client";
 import { useIsMobile, useResponsiveStyles } from "@/lib/responsive";
 import { WORDS_PAGE_SIZE, fetchWordsPage } from "@/lib/words";
+import { forgetFolder, removeCards } from "@/lib/review-db";
+import { trySendRecords } from "@/lib/review-sync";
 import {
   DEFAULT_MEANING_LANGUAGE,
   
@@ -24,6 +27,7 @@ import type {
   WordInput,
   WordbookClientProps,
 } from "../../types/contents";
+import LabeledSelect from "./component/LabeledSelect";
 import OnboardingGuide, {
   markGuideAsSeen,
   shouldShowGuide,
@@ -33,27 +37,15 @@ import OnboardingGuide, {
 const DEFAULT_FOLDER_NAME = "(Default)";
 const DEFAULT_FOLDER_LANGUAGE = "japanese";
 
-const MENU_ITEMS = [
-  "sharedFolders",
-  "sentenceLists",
-  "test",
-  "settings",
-  "howToUse",
-] as const;
-type MenuItem = (typeof MENU_ITEMS)[number];
-
-const MENU_ROUTES: Record<Exclude<MenuItem, "howToUse">, string> = {
-  sharedFolders: "/others/shared-folder",
-  sentenceLists: "/others/view-sentences",
-  test: "/others/quiz",
-  settings: "/others/settings",
-};
+/** The stored study cards are only a copy, so a failure here is not the user's problem. */
+const ignoreStorageError = (error: unknown) =>
+  console.error("Failed to update stored study cards:", error);
 
 export default function WordbookPage({
   authToken,
   userId,
 }: WordbookClientProps) {
-  useAccessToken(authToken);
+  useAccessToken(authToken, userId);
   const router = useRouter();
   const { t, locale } = useI18n();
   const isMobile = useIsMobile();
@@ -62,8 +54,6 @@ export default function WordbookPage({
   const [addWord, setAddWord] = useState<WordInput | null>(null);
   const [checkedWordIds, setCheckedWordIds] = useState<number[]>([]);
   const [folders, setFolders] = useState<WordFolder[]>([]);
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  
   // 1-based for the UI; the backend is 0-based. `words` holds only the page
   // currently on screen, so totals have to come from the server.
   const [currentPage, setCurrentPage] = useState(1);
@@ -77,7 +67,6 @@ export default function WordbookPage({
 
   // ref for header checkbox (to support indeterminate state)
   const selectAllRef = useRef<HTMLInputElement | null>(null);
-  const menuRef = useRef<HTMLDivElement | null>(null);
   // guards against creating "(Default)" twice (e.g. StrictMode double mount)
   const creatingDefaultFolderRef = useRef(false);
   // words whose learned flag is being saved, so a double click can't race itself
@@ -91,22 +80,6 @@ export default function WordbookPage({
         checkedWordIds.length > 0 && checkedWordIds.length < words.length;
     }
   }, [checkedWordIds, words]);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        menuRef.current &&
-        event.target instanceof Node &&
-        !menuRef.current.contains(event.target)
-      ) {
-        setIsMenuOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
-  }, []);
 
   const handleToggleSelectAll = (checked: boolean) => {
     if (checked) {
@@ -411,6 +384,8 @@ export default function WordbookPage({
       return;
     }
     try {
+      // study results for these words can't be recorded once they are gone
+      await trySendRecords(userId);
       // wait for every delete so we don't clear the list on a failed request
       await Promise.all(
         checkedWordIds.map((id) =>
@@ -422,6 +397,11 @@ export default function WordbookPage({
           }),
         ),
       );
+      if (currentFolderId) {
+        await removeCards(userId, checkedWordIds, currentFolderId).catch(
+          ignoreStorageError,
+        );
+      }
       const deletedCount = checkedWordIds.length;
       setCheckedWordIds([]);
       // deleting the last rows of the last page removes the page itself, so
@@ -479,7 +459,9 @@ export default function WordbookPage({
     deletingRef.current = true;
     setDeleting(true);
     try {
+      await trySendRecords(userId);
       await api.delete(`/folder/${deleteTarget.id}`);
+      await forgetFolder(userId, deleteTarget.id).catch(ignoreStorageError);
       setDeleteTarget(null);
       // the selected rows went away with the directory
       setCheckedWordIds([]);
@@ -502,20 +484,6 @@ export default function WordbookPage({
       deletingRef.current = false;
       setDeleting(false);
     }
-  };
-
-  const handleQuickMenuSelect = (item: MenuItem) => {
-    // NOTE: folders are intentionally NOT passed in the URL. WordFolder embeds
-    // the User object (incl. password), and each destination fetches its own
-    // folders, so putting them in the query string would leak that data into
-    // the address bar, browser history and server logs.
-    if (item === "howToUse") {
-      setShowGuide(true);
-    } else {
-      router.push(MENU_ROUTES[item]);
-    }
-
-    setIsMenuOpen(false);
   };
 
   const handleCreateSentence = (entry: WordEntry) => {
@@ -545,7 +513,12 @@ export default function WordbookPage({
     const learned = !word.learned;
     setLearned(learned);
     try {
+      // sent afterwards, an older study result could undo this change
+      await trySendRecords(userId);
       await api.patch(`/words/${word.id}/learned`, { learned });
+      if (learned) {
+        await removeCards(userId, [word.id]).catch(ignoreStorageError);
+      }
     } catch (error) {
       console.error("Failed to save learned state:", error);
       setLearned(word.learned);
@@ -596,70 +569,8 @@ export default function WordbookPage({
   return (
     <div style={styles.container}>
       <OnboardingGuide open={showGuide} onClose={handleCloseGuide} />
-      <div style={styles.menuWrapper} ref={menuRef}>
-        <button
-          type="button"
-          aria-label={t("menuToggle")}
-          aria-expanded={isMenuOpen}
-          onClick={() => setIsMenuOpen((prev) => !prev)}
-          style={{
-            ...styles.menuButton,
-            ...(isMenuOpen ? styles.menuButtonActive : {}),
-          }}
-        >
-          <span style={styles.menuIconLine} />
-          <span style={styles.menuIconLine} />
-          <span style={styles.menuIconLine} />
-        </button>
-        {isMenuOpen && (
-          <div style={styles.menuDropdown}>
-            {MENU_ITEMS.map((item) => (
-              <button
-                type="button"
-                key={item}
-                style={styles.menuItem}
-                onClick={() => handleQuickMenuSelect(item)}
-              >
-                {t(item)}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-      {/* Top Area (Header and Buttons) */}
-      <header style={styles.header}>
-        <h1 style={styles.title}>Japflix Voca</h1>
-        <div style={styles.buttonGroup}>
-          <button
-            onClick={handleAddWord}
-            style={{ ...styles.button, ...styles.addButton }}
-          >
-            ➕ {t("addWord")}
-          </button>
-          <button onClick={handleCreateDirectory} style={styles.button}>
-            📁 {t("createDirectory")}
-          </button>
-          <button
-            onClick={handleDeleteDirectory}
-            style={{ ...styles.button, ...styles.deleteButton }}
-            disabled={!currentFolderId}
-            title={
-              currentFolderId
-                ? t("deleteCurrentDirectory")
-                : t("noDirectoryToDelete")
-            }
-          >
-            🗑️ {t("deleteDirectory")}
-          </button>
-          <button
-            onClick={handleDeleteWord}
-            style={{ ...styles.button, ...styles.deleteButton }}
-            disabled={checkedWordIds.length === 0}
-          >
-            🗑️ {t("deleteWords", { count: checkedWordIds.length })}
-          </button>
-        </div>
-      </header>
+      {/* the visible name is in the navigation bar */}
+      <h1 style={styles.srOnly}>{t("tabWordbook")}</h1>
 
       {/* Create Directory Modal */}
       {showCreateModal && (
@@ -932,16 +843,31 @@ export default function WordbookPage({
         </div>
       )}
 
-      {/* folder chooser / quick switch (optional) */}
-      {folders.length > 0 && (
-        <div style={styles.folderControls}>
-          <div>
-            <label style={{ marginInlineEnd: 8 }}>{t("showFolder")}</label>
-            <select
+      <div style={styles.folderControls}>
+        <div style={styles.addActions}>
+          <button
+            type="button"
+            onClick={() => handleAddWord()}
+            style={{ ...styles.actionButton, ...styles.addButton }}
+          >
+            <Plus size={16} style={{ flexShrink: 0 }} aria-hidden /> {t("addWord")}
+          </button>
+          <button
+            type="button"
+            onClick={handleCreateDirectory}
+            style={styles.actionButton}
+          >
+            <FolderPlus size={16} style={{ flexShrink: 0 }} aria-hidden /> {t("createDirectory")}
+          </button>
+        </div>
+        {folders.length > 0 && (
+          <div style={styles.folderPicker}>
+            <LabeledSelect
+              label={t("showFolder")}
               value={currentFolderId ?? ""}
-              onChange={(e) =>
+              onChange={(value) =>
                 handleSelectFolderForView(
-                  e.target.value === "" ? null : parseInt(e.target.value, 10),
+                  value === "" ? null : parseInt(value, 10),
                 )
               }
             >
@@ -952,26 +878,41 @@ export default function WordbookPage({
                   {meaningLanguageSuffix(f.meaningLanguage, locale)}
                 </option>
               ))}
-            </select>
+            </LabeledSelect>
+            <button
+              type="button"
+              onClick={handleDeleteDirectory}
+              style={{
+                ...styles.iconButton,
+                ...(currentFolderId ? {} : styles.actionDisabled),
+              }}
+              disabled={!currentFolderId}
+              aria-label={t("deleteCurrentDirectory")}
+              title={
+                currentFolderId
+                  ? t("deleteCurrentDirectory")
+                  : t("noDirectoryToDelete")
+              }
+            >
+              <Trash2 size={18} aria-hidden />
+            </button>
           </div>
-          {folderMeaningLanguages.length > 0 && (
-            <div>
-              <label style={{ marginInlineEnd: 8 }}>{t("meaningLanguage")}:</label>
-              <select
-                value={meaningLanguageFilter}
-                onChange={(e) => handleMeaningLanguageFilter(e.target.value)}
-              >
-                <option value="">{t("allLanguages")}</option>
-                {folderMeaningLanguages.map((lang) => (
-                  <option key={lang.code} value={lang.code}>
-                    {lang.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-        </div>
-      )}
+        )}
+        {folderMeaningLanguages.length > 0 && (
+          <LabeledSelect
+            label={`${t("meaningLanguage")}:`}
+            value={meaningLanguageFilter}
+            onChange={handleMeaningLanguageFilter}
+          >
+            <option value="">{t("allLanguages")}</option>
+            {folderMeaningLanguages.map((lang) => (
+              <option key={lang.code} value={lang.code}>
+                {lang.name}
+              </option>
+            ))}
+          </LabeledSelect>
+        )}
+      </div>
 
       {/* 📖 Word Display Area (Table and Scroll) */}
       <section style={styles.wordTableContainer}>
@@ -988,6 +929,21 @@ export default function WordbookPage({
                 ),
               })}`}
           </span>
+          <button
+            type="button"
+            onClick={handleDeleteWord}
+            style={{
+              ...styles.iconButton,
+              ...styles.deleteWordsButton,
+              ...(checkedWordIds.length === 0 ? styles.actionDisabled : {}),
+            }}
+            disabled={checkedWordIds.length === 0}
+            aria-label={t("deleteWords", { count: checkedWordIds.length })}
+            title={t("deleteWords", { count: checkedWordIds.length })}
+          >
+            <Trash2 size={18} aria-hidden />
+            {checkedWordIds.length > 0 && checkedWordIds.length}
+          </button>
         </div>
 
         {/* Scrollable Table Container */}
@@ -1162,88 +1118,56 @@ const baseStyles: Record<string, React.CSSProperties> = {
     margin: "0 auto",
     fontFamily: "Nanum Gothic, Arial, sans-serif",
   },
-  header: {
-    display: "flex",
-    justifyContent: "space-between",
+  srOnly: {
+    position: "absolute",
+    width: 1,
+    height: 1,
+    margin: 0,
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+    whiteSpace: "nowrap",
+  },
+  addActions: { display: "flex", gap: 8, minWidth: 0 },
+  actionButton: {
+    display: "inline-flex",
     alignItems: "center",
-    flexWrap: "wrap",
-    gap: "16px",
-    marginBottom: "30px",
-    borderBottom: "2px solid #eee",
-    paddingBottom: "10px",
-    // reserve space so the fixed hamburger button never covers the buttons
-    paddingInlineEnd: "64px",
-  },
-  title: {
-    fontSize: "28px",
-    color: "#333",
-  },
-  buttonGroup: {
-    display: "flex",
-    gap: "10px",
-    flexWrap: "wrap",
-  },
-  menuWrapper: {
-    position: "fixed",
-    top: 20,
-    insetInlineEnd: 20,
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "flex-end",
-    gap: 12,
-    zIndex: 1101,
-  },
-  menuButton: {
-    width: 54,
-    height: 54,
-    borderRadius: "50%",
-    border: "none",
-    backgroundImage: "linear-gradient(135deg, #0f172a, #1e293b)",
-    display: "flex",
-    flexDirection: "column",
     justifyContent: "center",
-    alignItems: "center",
-    gap: 6,
-    cursor: "pointer",
-    boxShadow: "0 10px 25px rgba(15, 23, 42, 0.35)",
-    transition: "transform 0.2s ease, box-shadow 0.2s ease",
-  },
-  menuButtonActive: {
-    transform: "scale(1.05)",
-    boxShadow: "0 12px 30px rgba(15, 23, 42, 0.45)",
-  },
-  menuIconLine: {
-    width: 20,
-    height: 2,
-    borderRadius: 2,
+    gap: 5,
+    minWidth: 0,
+    minHeight: 36,
+    padding: "6px 12px",
+    borderRadius: 6,
+    border: "1px solid #ccc",
     backgroundColor: "#fff",
-  },
-  menuDropdown: {
-    width: 220,
-    display: "flex",
-    flexDirection: "column",
-    gap: 10,
-    padding: 12,
-    borderRadius: 18,
-    backgroundColor: "rgba(255, 255, 255, 0.92)",
-    boxShadow: "0 18px 45px rgba(15, 23, 42, 0.25)",
-    border: "1px solid #e2e8f0",
-    backdropFilter: "blur(6px)",
-  },
-  menuItem: {
-    width: "100%",
-    border: "1px solid #d8dee9",
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    padding: "12px 16px",
-    textAlign: "start",
-    fontSize: 15,
+    color: "#333",
+    fontSize: 13,
     fontWeight: 600,
-    color: "#0f172a",
-    letterSpacing: 0.2,
     cursor: "pointer",
-    transition: "transform 0.2s ease, box-shadow 0.2s ease",
-    boxShadow: "0 8px 18px rgba(15, 23, 42, 0.08)",
+  },
+  iconButton: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    flexShrink: 0,
+    minWidth: 36,
+    minHeight: 36,
+    padding: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: "transparent",
+    backgroundColor: "transparent",
+    color: "#dc3545",
+    fontSize: 13,
+    fontWeight: 700,
+    cursor: "pointer",
+  },
+  deleteWordsButton: { borderColor: "#f1aeb5" },
+  actionDisabled: {
+    color: "#94a3b8",
+    borderColor: "transparent",
+    cursor: "not-allowed",
   },
   button: {
     padding: "10px 15px",
@@ -1277,15 +1201,24 @@ const baseStyles: Record<string, React.CSSProperties> = {
     display: "flex",
     flexWrap: "wrap",
     alignItems: "center",
-    gap: "18px",
+    gap: 8,
     textAlign: "start",
   },
+  folderPicker: {
+    display: "flex",
+    alignItems: "center",
+    gap: 4,
+    minWidth: 0,
+  },
   wordTableContainer: {
-    marginBottom: "40px",
+    marginBottom: "16px",
     position: "relative",
   },
   directoryDisplay: {
-    textAlign: "end",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
     marginBottom: "10px",
   },
   directoryText: {
@@ -1494,24 +1427,14 @@ const baseStyles: Record<string, React.CSSProperties> = {
 // actually have to change are listed; everything else is inherited as-is.
 const mobileStyles: Record<string, React.CSSProperties> = {
   container: { padding: "16px 12px 28px" },
-  // the buttons wrap onto their own full-width row here, so only the title
-  // has to keep clear of the floating menu button
-  header: { paddingInlineEnd: 0, gap: 12, marginBottom: 20 },
-  title: { fontSize: 22, margin: 0, paddingInlineEnd: 52 },
-  buttonGroup: { width: "100%", gap: 8 },
   // two per row on a phone, and they share the leftover space evenly
   button: { flex: "1 1 140px", padding: "10px 12px", fontSize: 13 },
-  menuWrapper: { top: 12, right: 12, gap: 8 },
-  menuButton: { width: 46, height: 46 },
-  menuDropdown: {
-    // never let the panel reach past either edge of the screen
-    width: "min(220px, calc(100vw - 24px))",
-    padding: 10,
-    gap: 8,
+  // no wrapping: a wrapped column is as wide as its longest option, not the screen
+  folderControls: {
+    flexDirection: "column",
+    flexWrap: "nowrap",
+    alignItems: "stretch",
   },
-  menuItem: { padding: "11px 14px", fontSize: 14 },
-  folderControls: { flexDirection: "column", alignItems: "stretch", gap: 10 },
-  directoryDisplay: { textAlign: "start" },
   directoryText: { display: "inline-block", fontSize: 14 },
   pagination: { gap: 6, marginTop: 16, padding: "12px 0" },
   pageButton: { padding: "8px 10px", minWidth: 36, fontSize: 13 },

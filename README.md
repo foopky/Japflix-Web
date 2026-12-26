@@ -14,6 +14,8 @@ Words saved through the Japflix Chrome extension are managed here, and the web a
 | Login / Sign up | `/login`, `/signup` | JWT login, shared password policy with a live checklist |
 | Create sentences | `/others/create-sentences` | Pick a word, a target language and a tone (Formal/Casual/Friendly), then save the generated sentences you want |
 | Sentence lists | `/others/view-sentences` | Sentences for one word (`?wordId=`) or every sentence you have saved |
+| Study words | `/review` | Spaced repetition over one folder at a time. Runs in the browser and works through connection drops; results are sent in batches |
+| Subtitle lines | `/others/original-sentences` | Lines saved from subtitles, filtered by language, title, keyword or word (`?wordId=`), with a link back to the scene |
 | Quiz | `/others/quiz` | Multiple choice (distractors drawn from the same folder) or free text, configurable question count and time limit; the last 10 results are kept in `localStorage` |
 | Shared folders | `/others/shared-folder` | Publish one of your directories, or copy another user's public directory into your own wordbook |
 | Settings | `/others/settings` | Edit profile description, change password, log out, delete account |
@@ -53,6 +55,7 @@ npm run dev     # dev server (http://localhost:3000)
 npm run build   # production build
 npm run start   # serve the build
 npm run lint    # ESLint
+npm test        # unit tests (needs Node.js 22.18 or newer, which runs TypeScript directly)
 ```
 
 ## Project layout
@@ -70,10 +73,15 @@ src/
 │   │   ├── clear-token/          # logout (revokes upstream) and cookie removal
 │   │   └── get-token/            # CORS endpoint for the browser extension
 │   ├── component/                # Footer, LanguageSelect, OnboardingGuide, PasswordChecklist
-│   └── others/                   # quiz, shared-folder, settings, create/view-sentences
+│   ├── review/                   # spaced-repetition study screen and its settings
+│   └── others/                   # quiz, shared-folder, settings, create/view/original-sentences
 ├── lib/
 │   ├── api.ts                    # axios instances + 401 retry interceptor
 │   ├── auth.ts                   # cookie options, JWT exp decoding, refresh call (runtime agnostic)
+│   ├── review-rules.ts           # step, order and due-time rules (pure, unit tested)
+│   ├── review-db.ts              # IndexedDB: session, cards and unsent answers, per user
+│   ├── review-sync.ts            # sending, loading and folder changes, one at a time across tabs
+│   ├── subtitle.ts               # scene links, blanks and highlighting (pure, unit tested)
 │   ├── words.ts                  # word paging helpers (page size, sort)
 │   ├── i18n.ts                   # display languages, browser-language matching, placeholders
 │   ├── i18n-server.ts            # picks the locale and loads its messages (server only)
@@ -107,6 +115,8 @@ When the backend is unreachable (5xx or a network error) the request is let thro
 | Folders | `GET /folder/getfolderUser/{userId}`, `POST /folder/wordfolder?user_id=`, `DELETE /folder/{folderId}`, `GET /folder/getwords/{folderId}?page&size&sort`, `POST /folder/addwordtofolder/{language}/{wordId}/{folderId}` |
 | Words | `POST /words`, `PATCH /words/{wordId}/learned`, `DELETE /words` (body: `{ wordId, folderId }`) |
 | Sentences | `GET /create_sentences?word&language&style`, `POST /sentence`, `GET /sentence/by-user-and-word?userId&wordId`, `GET /sentence/user/{userId}` |
+| Subtitle lines | `GET /original-sentences`, `GET /original-sentences/works`, `DELETE /original-sentences/{id}` |
+| Review | `GET /reviews/session?timeZone=`, `POST /reviews/sync`, `GET·PUT /reviews/settings` |
 | Shared folders | `GET /sharedFolder`, `POST /sharedFolder`, `GET /sharedFolder/{userId}`, `DELETE /sharedFolder/{userId}/{sharedFolderId}`, `POST /sharedFolder/{userId}/{folderId}/copy` |
 
 List endpoints are expected to return the Spring `PagedModel` envelope (`content`, `page`, `totalPages`, `totalElements`, …), where `page` is 0-based — the UI numbers pages from 1.
@@ -121,6 +131,9 @@ List endpoints are expected to return the Spring `PagedModel` envelope (`content
 - **Styling is inline**, and a media query cannot reach an inline style. Each screen keeps a partial mobile style sheet and merges it with `useResponsiveStyles(base, mobile)`.
 - **`fetchAllWords` is for the quiz only** — it needs the whole pool to sample questions and build distractors. Anything that just displays words must page.
 - **`learned` is stored per user, through `PATCH /words/{wordId}/learned`.** Don't use `PUT /words` for it: that edits the word itself and returns 403 when another user has saved it too, or when it is not in a folder yet.
+- **Study answers are sent in batches, not one by one.** They wait in IndexedDB (`vocab-review-{userId}`) until there is nothing left to show, the user presses send or load, or a word or folder is about to change. Loading always sends first and stops if that fails, because it replaces every stored card.
+- **Review times use the server's clock** (`reviewNow`), since the backend keeps whichever answer is newer and devices disagree about the time.
+- **An expired session keeps the unsent answers**; only an explicit logout or account deletion removes the database.
 - **`POST /sharedFolder/{userId}/{folderId}/copy` creates a new folder on every call**, so the button is disabled while a copy is running. `userId` is the person who shared the folder, not the signed-in user.
 - **`GET /create_sentences` can return 400 (rejected input) or 429 (20 calls per user per 60 seconds, shared with meaning auto-fill).** Each has its own message on the create-sentences screen.
 - Deleting the last directory recreates `(Default)` automatically, and deleting any directory requires typing its name: the backend also deletes its shared post and any words saved only there.

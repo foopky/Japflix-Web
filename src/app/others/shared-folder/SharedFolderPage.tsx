@@ -18,13 +18,12 @@ import {
   meaningLanguageSuffix,
   meaningLanguagesIn,
 } from "@/lib/languages";
-import { useSearchParams, useRouter } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 
 export default function SharedFolderPage(props: {
   authToken: string;
   userId: string;
 }) {
-  const router = useRouter();
   const { t, locale } = useI18n();
   const searchParams = useSearchParams();
   const wordFolders = JSON.parse(searchParams.get("wordFolders") || "[]");
@@ -339,11 +338,6 @@ export default function SharedFolderPage(props: {
     <div style={styles.page}>
       <div style={styles.hero}>
         <div>
-          <button
-            onClick={() => router.push("/")}
-            style={styles.backButton}
-            title={t("back")}
-          >{t("back")}</button>
           <p style={styles.kicker}>{t("sharedKicker")}</p>
           <h1 style={styles.heroTitle}>{t("sharedFolders")}</h1>
           <p style={styles.heroSub}>{t("sharedSub")}</p>
@@ -742,18 +736,6 @@ const baseStyles: Record<string, React.CSSProperties> = {
     display: "flex",
     gap: 10,
     alignItems: "center",
-  },
-  backButton: {
-    background: "rgba(255,255,255,0.2)",
-    border: "1px solid rgba(255,255,255,0.3)",
-    color: "#fff",
-    padding: "8px 14px",
-    borderRadius: 8,
-    fontSize: 14,
-    fontWeight: 600,
-    cursor: "pointer",
-    marginBottom: 12,
-    transition: "background 0.2s ease",
   },
   button: {
     padding: "10px 15px",

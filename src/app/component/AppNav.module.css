@@ -1,0 +1,158 @@
+/*
+ * A module rather than inline styles: the tabs move from the top of the page to
+ * the bottom on a phone, and doing that in a media query keeps them from
+ * jumping on every load while the client works out the screen width.
+ */
+
+/* <body> is a flex column, so `order` decides where each bar sits */
+.main {
+  order: -2;
+  position: sticky;
+  top: 0;
+  /* above page content, below the dialogs (1000+) */
+  z-index: 100;
+  background: #fff;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.sub {
+  order: -1;
+  background: #f8fafc;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+/* set by the quiz while questions are on screen: leaving would lose the answers */
+:global(html[data-hide-nav]) .main,
+:global(html[data-hide-nav]) .sub {
+  display: none;
+}
+
+.mainInner,
+.subInner {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.brand {
+  margin-inline-end: 20px;
+  color: #0f172a;
+  font-size: 20px;
+  font-weight: 800;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 15px 14px 13px;
+  border-bottom: 2px solid transparent;
+  color: #475569;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tab:hover {
+  color: #0f172a;
+}
+
+.tab[aria-current] {
+  border-bottom-color: #0369a1;
+  color: #0369a1;
+}
+
+.icon {
+  flex-shrink: 0;
+}
+
+.subInner {
+  padding-block: 6px;
+}
+
+.subLink {
+  padding: 7px 14px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #475569;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.subLink:hover {
+  background: #e2e8f0;
+}
+
+.subLink[aria-current] {
+  background: #e0f2fe;
+  color: #075985;
+}
+
+.main a:focus-visible,
+.sub :focus-visible {
+  outline: 2px solid #0369a1;
+  outline-offset: -2px;
+}
+
+/* same width as MOBILE_BREAKPOINT in lib/responsive.ts */
+@media (max-width: 768px) {
+  .main {
+    order: 1;
+    top: auto;
+    bottom: 0;
+    border-top: 1px solid #e5e7eb;
+    border-bottom: none;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .mainInner {
+    gap: 0;
+    padding: 0;
+  }
+
+  .brand {
+    display: none;
+  }
+
+  .tab {
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 3px;
+    padding: 6px 2px 8px;
+    border-top: 2px solid transparent;
+    border-bottom: none;
+    font-size: 11px;
+  }
+
+  .tab[aria-current] {
+    border-top-color: #0369a1;
+  }
+
+  .tabLabel {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .subInner {
+    padding-inline: 12px;
+  }
+
+  .subLink {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-block: 9px;
+  }
+}

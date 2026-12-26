@@ -1,4 +1,5 @@
 "use client";
+import WordLines from "@/app/component/WordLines";
 import { api, useAccessToken } from "@/lib/api";
 import { useI18n } from "@/lib/i18n-client";
 import { useIsMobile } from "@/lib/responsive";
@@ -236,17 +237,19 @@ export default function ViewSentencesPage({
         `}
       </style>
       <div style={styles.wrapper}>
-        {/* Back Button */}
-        <button
-          onClick={() => router.back()}
-          style={styles.backButton}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.background = "#e2e8f0";
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = "#f8fafc";
-          }}
-        >{t("back")}</button>
+        {/* only when opened from a word; the full list has its own tab */}
+        {hasWordId && (
+          <button
+            onClick={() => router.back()}
+            style={styles.backButton}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = "#e2e8f0";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = "#f8fafc";
+            }}
+          >{t("back")}</button>
+        )}
 
         {/* Header Section */}
         {hasWordId && wordInfo ? (
@@ -260,6 +263,8 @@ export default function ViewSentencesPage({
             <p style={styles.sentenceCount}>{t("allSavedSentences")}</p>
           </div>
         )}
+
+        {hasWordId && <WordLines wordId={wordId} />}
 
         {/* Sentences Section */}
         <div style={styles.sentencesHeaderSection}>

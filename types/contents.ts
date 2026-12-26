@@ -89,3 +89,65 @@ export interface SentenceResponse {
   style: String;
   meaning: String;
 }
+
+/** The word fields the subtitle and review endpoints send. */
+export type SubtitleWord = Omit<WordEntry, "example">;
+
+/** Where a subtitle line comes from. The nullable fields really are missing at times. */
+export interface Scene {
+  id: number;
+  subtitle: string;
+  translation: string | null;
+  /** The word as it appears in the line; only set on a review card's scenes. */
+  surface?: string | null;
+  workTitle: string;
+  platform: string | null;
+  videoId: string | null;
+  season: number | null;
+  episode: number | null;
+  startMs: number | null;
+  endMs: number | null;
+}
+
+export interface LinkedWord {
+  surface: string | null;
+  word: SubtitleWord;
+}
+
+export interface OriginalSentence extends Omit<Scene, "surface"> {
+  language: string;
+  createdAt: string;
+  words: LinkedWord[];
+}
+
+export interface ReviewRules {
+  intervalsSeconds: number[];
+  easy: number;
+  normal: number;
+  hard: number;
+}
+
+export type ReviewFolder = Pick<WordFolder, "id" | "name" | "language">;
+
+export interface SessionCard {
+  word: SubtitleWord;
+  step: number | null;
+  nextReviewAt: string | null;
+  sentences: Scene[];
+}
+
+export interface ReviewSession {
+  serverTime: string;
+  rules: ReviewRules;
+  folder: ReviewFolder | null;
+  dailyNewWords: number;
+  newWordsStudiedToday: number;
+  dueCount: number;
+  reviews: SessionCard[];
+  newWords: SessionCard[];
+}
+
+export interface ReviewSettings {
+  dailyNewWords: number;
+  folderId: number | null;
+}

@@ -3,6 +3,12 @@
 import { FormEvent, useEffect, useState } from "react";
 import axios from "axios";
 import { api, useAccessToken } from "@/lib/api";
+import { countUnsent } from "@/lib/review-db";
+import {
+  discardReviewData,
+  isSignedOutError,
+  sendRecords,
+} from "@/lib/review-sync";
 import { getPasswordError } from "@/lib/password";
 import { useI18n } from "@/lib/i18n-client";
 import LanguageSelect from "@/app/component/LanguageSelect";
@@ -26,13 +32,14 @@ export default function SettingsPageClient({
   authToken: string;
   userId: string;
 }) {
-  useAccessToken(authToken);
+  useAccessToken(authToken, userId);
   const router = useRouter();
   const { t } = useI18n();
   const [user, setUser] = useState<User | null>(null);
   const [description, setDescription] = useState("");
   const [passwords, setPasswords] = useState(EMPTY_PASSWORDS);
   const [isSaving, setIsSaving] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -57,6 +64,27 @@ export default function SettingsPageClient({
   };
 
   const handleLogout = async () => {
+    setIsLoggingOut(true);
+    // if the session already ended on its own, keep the study records: they
+    // are sent the next time this account signs in
+    let keepStudyRecords = false;
+    try {
+      await sendRecords(userId);
+    } catch (error) {
+      console.error("Failed to send study records:", error);
+      keepStudyRecords = isSignedOutError(error);
+    }
+    if (!keepStudyRecords) {
+      const unsent = await countUnsent(userId).catch(() => 0);
+      if (
+        unsent > 0 &&
+        !window.confirm(t("logoutUnsent", { count: unsent }))
+      ) {
+        setIsLoggingOut(false);
+        return;
+      }
+      await discardReviewData(userId);
+    }
     // authToken/userId are httpOnly, so they must be cleared server-side
     try {
       await axios.post("/api/clear-token");
@@ -98,6 +126,7 @@ export default function SettingsPageClient({
       return;
     }
 
+    await discardReviewData(userId);
     // clear the httpOnly session cookies on the server before leaving
     try {
       await axios.post("/api/clear-token");
@@ -229,14 +258,7 @@ export default function SettingsPageClient({
   return (
     <div style={styles.container}>
       <div style={styles.content}>
-        <div style={styles.headerRow}>
-          <h1 style={styles.title}>{t("settings")}</h1>
-          <button
-            type="button"
-            onClick={() => router.push("/")}
-            style={styles.backButton}
-          >{t("back")}</button>
-        </div>
+        <h1 style={styles.title}>{t("settings")}</h1>
 
         {/* Profile + credentials, saved together */}
         <section style={styles.section}>
@@ -363,7 +385,12 @@ export default function SettingsPageClient({
           <div style={styles.actionBlock}>
             <button
               onClick={handleLogout}
-              style={{ ...styles.button, ...styles.logoutButton }}
+              disabled={isLoggingOut}
+              style={{
+                ...styles.button,
+                ...styles.logoutButton,
+                opacity: isLoggingOut ? 0.6 : 1,
+              }}
             >
               🚪 {t("logout")}
             </button>
@@ -412,28 +439,11 @@ const styles: Record<string, React.CSSProperties> = {
     maxWidth: "800px",
     margin: "0 auto",
   },
-  headerRow: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    flexWrap: "wrap",
-    gap: 12,
-    marginBottom: 24,
-  },
   title: {
     fontSize: "clamp(26px, 7vw, 36px)",
     fontWeight: 800,
     color: "#0f172a",
-  },
-  backButton: {
-    padding: "10px 14px",
-    borderRadius: 8,
-    border: "1px solid #d8dee9",
-    backgroundColor: "#f8fafc",
-    color: "#0f172a",
-    fontWeight: 700,
-    cursor: "pointer",
-    boxShadow: "0 4px 12px rgba(15, 23, 42, 0.08)",
+    margin: "0 0 24px",
   },
   section: {
     backgroundColor: "#fff",

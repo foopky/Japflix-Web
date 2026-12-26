@@ -153,6 +153,15 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
     }
   }, []);
 
+  // leaving mid-quiz would lose the answers, so the tabs go away until it ends
+  useEffect(() => {
+    if (phase !== "quiz") return;
+    document.documentElement.dataset.hideNav = "";
+    return () => {
+      delete document.documentElement.dataset.hideNav;
+    };
+  }, [phase]);
+
   // State for expanding saved result details
   const [expandedResultIdx, setExpandedResultIdx] = useState<number | null>(
     null,
@@ -542,39 +551,9 @@ export default function QuizPage(props: { userId: string; authToken: string }) {
       <div style={styles.card}>
         {phase === "config" && (
           <div>
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "flex-start",
-                flexWrap: "wrap",
-                gap: 12,
-                marginBottom: 24,
-              }}
-            >
-              <div>
-                <h1 style={styles.title}>📚 {t("quizTitle")}</h1>
-                <p style={styles.subtitle}>{t("quizSub")}</p>
-              </div>
-              <button
-                style={{
-                  ...styles.secondaryBtn,
-                  padding: "10px 16px",
-                  fontSize: 14,
-                  marginTop: 4,
-                }}
-                onClick={() => {
-                  window.location.href = "/";
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.borderColor = "#d1d5db";
-                  e.currentTarget.style.backgroundColor = "#f3f4f6";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.borderColor = "#e5e7eb";
-                  e.currentTarget.style.backgroundColor = "#fff";
-                }}
-              >{t("back")}</button>
+            <div style={{ marginBottom: 24 }}>
+              <h1 style={styles.title}>📚 {t("quizTitle")}</h1>
+              <p style={styles.subtitle}>{t("quizSub")}</p>
             </div>
 
             {/* Folder Selection */}

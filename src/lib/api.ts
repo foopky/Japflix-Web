@@ -10,6 +10,17 @@ import { useEffect } from "react";
 // reaches every in-flight and future request at once. Passing it down as a
 // prop meant a refreshed token could never reach an already-mounted component.
 let accessToken = "";
+// The last token a page was rendered with. Seeding again on every render would
+// put the expired one back after each refresh.
+let seededToken: string | null = null;
+let sessionUserId: string | null = null;
+
+function seedSession(token: string, userId: string | null) {
+  sessionUserId = userId;
+  if (token === seededToken) return;
+  seededToken = token;
+  accessToken = token;
+}
 
 export function setAccessToken(token: string) {
   accessToken = token;
@@ -17,16 +28,21 @@ export function setAccessToken(token: string) {
 
 /**
  * Seeds the in-memory access token from the one the server read out of the
- * cookie. Call it at the top of any client page that talks to the backend.
+ * cookie. Call it at the top of any client page that talks to the backend. Pass
+ * `userId` on pages that hold study records, so they can't be sent as whoever
+ * signed in from another tab.
  */
-export function useAccessToken(token: string | null | undefined) {
+export function useAccessToken(
+  token: string | null | undefined,
+  userId: string | null = null,
+) {
   const value = token ?? "";
   // Client components also render on the server, where module state is shared
   // across requests — seeding there would leak one user's token to another.
-  if (typeof window !== "undefined") setAccessToken(value);
+  if (typeof window !== "undefined") seedSession(value, userId);
   useEffect(() => {
-    setAccessToken(value);
-  }, [value]);
+    seedSession(value, userId);
+  }, [value, userId]);
 }
 
 /** Backend client with auth + refresh. Use this for everything except login/signup. */
@@ -61,8 +77,15 @@ function refreshAccessToken(): Promise<string> {
   refreshPromise ??= fetch("/api/refresh", { method: "POST" })
     .then(async (response) => {
       if (!response.ok) throw new RefreshError(response.status);
-      const { jwt } = await response.json();
+      const { jwt, userId } = await response.json();
       if (!jwt) throw new RefreshError(response.status);
+      if (sessionUserId && userId && String(userId) !== sessionUserId) {
+        // The cookies now belong to another account. Start over as that one
+        // rather than retrying this user's request with its token; 503 keeps
+        // the interceptor from sending them to the login page.
+        window.location.assign("/");
+        throw new RefreshError(503);
+      }
       setAccessToken(jwt);
       return jwt as string;
     })

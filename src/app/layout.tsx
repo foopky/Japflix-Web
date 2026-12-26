@@ -1,5 +1,6 @@
 // app/layout.tsx
 import type { Viewport } from "next";
+import AppNav from "./component/AppNav";
 import Footer from "./component/footer";
 import { I18nProvider } from "@/lib/i18n-client";
 import { getLocale, getMessages } from "@/lib/i18n-server";
@@ -30,6 +31,7 @@ export default async function RootLayout({
       {/* the flex column that keeps the footer down is in globals.css */}
       <body>
         <I18nProvider locale={locale} messages={messages}>
+          <AppNav />
           {/* min-width lets a wide child shrink instead of stretching the page */}
           <div style={{ flex: 1, minWidth: 0 }}>{children}</div>
           <Footer />
